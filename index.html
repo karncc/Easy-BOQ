@@ -386,11 +386,55 @@ input.calc-err{border-color:#dc2626!important;box-shadow:0 0 0 2px rgba(220,38,3
     <div v-if="m.pageCount" class="card p-2 mb-2 flex flex-wrap items-center gap-1.5">
       <button v-for="t in MTOOLS" :key="t.key" class="tool-btn" :class="{active:m.tool===t.key}" @click="setTool(t.key)" :title="t.tip"><i class="fas" :class="t.icon"></i> {{ t.label }}</button>
       <div class="flex-1"></div>
-      <span v-if="m.draft.length" class="text-xs text-indigo-700 font-semibold bg-indigo-50 px-2 py-1 rounded">
-        กำลังวัด: {{ draftValueText }} · Enter/ดับเบิลคลิก = จบ · Backspace = ลบจุด · Esc = ยกเลิก · Shift = แนวตั้ง/นอน
+      <span v-if="m.draft.length && m.tool!=='count' || m.find.pick" class="text-xs text-indigo-700 font-semibold bg-indigo-50 px-2 py-1 rounded">
+        <template v-if="m.find.pick">กำหนดกรอบสัญลักษณ์: คลิกมุมที่ 2 · Esc = ยกเลิก</template><template v-else>กำลังวัด: {{ draftValueText }} · Enter/ดับเบิลคลิก = จบ · Backspace = ลบจุด · Esc = ยกเลิก · Shift = ล็อกแนว · Alt = ปิด snap</template>
       </span>
-      <button v-if="m.draft.length" class="tool-btn" @click="finishDraft"><i class="fas fa-check text-emerald-600"></i> จบการวัด</button>
+      <button v-if="m.draft.length && !m.find.pick && m.tool!=='count'" class="tool-btn" @click="finishDraft"><i class="fas fa-check text-emerald-600"></i> จบการวัด</button>
       <span v-if="!currentScale" class="text-xs text-amber-700 bg-amber-50 px-2 py-1 rounded"><i class="fas fa-triangle-exclamation"></i> ตั้งมาตราส่วนหรือคาลิเบรตก่อนวัด</span>
+    </div>
+    <!-- snap / slope / count options -->
+    <div v-if="m.pageCount && m.tool!=='select'" class="card px-2.5 py-1.5 mb-2 flex flex-wrap items-center gap-x-3 gap-y-1.5 text-xs">
+      <template v-if="m.tool!=='count'">
+        <label class="flex items-center gap-1 font-semibold" :class="m.snapOn?'text-rose-600':'text-slate-500'" title="F3 = เปิด/ปิด · กด Alt ค้างไว้ = ปิดชั่วคราว"><input type="checkbox" v-model="m.snapOn"> <i class="fas fa-magnet"></i> Snap</label>
+        <label v-for="o in SNAP_OPTS" :key="o[0]" class="flex items-center gap-1" :class="m.snapOn?'text-slate-700':'text-slate-400'"><input type="checkbox" v-model="m.snapOpt[o[0]]" :disabled="!m.snapOn"> <i class="fas text-[9px] text-rose-500" :class="o[2]"></i>{{ o[1] }}</label>
+        <label class="flex items-center gap-1" title="F8 หรือกด Shift ค้าง = ล็อกแนว 0°/45°/90°"><input type="checkbox" v-model="m.ortho"> <i class="fas fa-ruler-combined text-slate-500"></i> ล็อกแนว 0/45/90°</label>
+        <span class="text-[10.5px] text-slate-400">{{ m.segInfo }}</span>
+      </template>
+      <template v-if="slopeTool">
+        <div class="w-px h-5 bg-slate-300"></div>
+        <span class="font-semibold text-amber-700"><i class="fas fa-mountain"></i> ความเอียง</span>
+        <select v-model="m.sl.mode" class="table-input w-auto text-xs py-0.5">
+          <option v-for="o in SLOPE_MODES" :key="o[0]" :value="o[0]" v-show="!(o[0]==='h' && draftType==='area')">{{ o[1] }}</option>
+        </select>
+        <template v-if="m.sl.mode==='deg'"><input type="number" v-model.number="m.sl.deg" class="table-input w-16 py-0.5 text-center" step="0.5"> °</template>
+        <template v-if="m.sl.mode==='rr'">ราบ <input type="number" v-model.number="m.sl.run" class="table-input w-16 py-0.5 text-center" step="0.1"> : ดิ่ง <input type="number" v-model.number="m.sl.rise" class="table-input w-16 py-0.5 text-center" step="0.1"></template>
+        <template v-if="m.sl.mode==='h' && draftType!=='area'">ดิ่ง <input type="number" v-model.number="m.sl.h" class="table-input w-16 py-0.5 text-center" step="0.1"> ม. <span class="text-slate-400">(ความยาวจริง = √(ราบ² + ดิ่ง²))</span></template>
+        <select v-if="draftType==='length' && (m.sl.mode==='deg'||m.sl.mode==='rr')" v-model="m.sl.kind" class="table-input w-auto text-xs py-0.5">
+          <option value="slope">วัดตามแนวลาด (จันทัน/ขื่อเอียง/บันได)</option>
+          <option value="hip">ตะเข้สัน/ตะเข้ราง (หลังคาลาดเท่ากัน มุมฉาก)</option>
+        </select>
+        <span v-if="curSlope()" class="font-semibold text-amber-700 bg-amber-50 rounded px-1.5 py-0.5">{{ slopeText(curSlope(), draftType) || 'ระบุค่า' }}</span>
+        <span v-if="m.sl.mode!=='none' && draftType==='area'" class="text-slate-400">พื้นที่ผิวเอียง = พื้นที่ในแปลน ÷ cos θ</span>
+      </template>
+      <template v-if="m.tool==='count'">
+        <span class="font-semibold text-rose-600"><i class="fas fa-location-dot"></i> นับในกลุ่ม</span>
+        <select class="table-input w-auto text-xs py-0.5 max-w-[220px]" :value="activeCount?activeCount.id:''" @change="setCountGroup($event.target.value)">
+          <option value="" disabled>— เลือกหรือสร้างกลุ่ม —</option>
+          <optgroup v-if="countItems.length" label="กลุ่มที่มีอยู่"><option v-for="c in countItems" :key="c.id" :value="c.id">{{ c.label }} ({{ c.pts.length }}) · น.{{ c.page }}</option></optgroup>
+          <optgroup label="สร้างกลุ่มใหม่"><option value="__new">+ กลุ่มใหม่</option><option v-for="n in COUNT_PRESETS" :key="n" :value="'preset:'+n">+ {{ n }}</option></optgroup>
+        </select>
+        <input v-if="activeCount" v-model="activeCount.label" class="table-input w-32 py-0.5 text-xs" title="ชื่อกลุ่ม">
+        <input v-if="activeCount" type="color" v-model="activeCount.color" class="w-6 h-6 p-0 border-0 bg-transparent cursor-pointer" title="สี">
+        <b v-if="activeCount" class="text-rose-700 text-[13px]">{{ activeCount.pts.length }} จุด</b>
+        <div class="w-px h-5 bg-slate-300"></div>
+        <button class="px-2 py-1 rounded font-semibold" :class="m.find.pick?'bg-amber-500 text-white':'bg-rose-600 text-white hover:bg-rose-700'" @click="m.find.pick ? (m.find.pick=false, m.draft=[]) : startFind()" :disabled="m.find.busy">
+          <i class="fas" :class="m.find.busy?'fa-spinner fa-spin':'fa-wand-magic-sparkles'"></i>
+          {{ m.find.busy ? ('กำลังค้นหา '+m.find.pct+'%') : m.find.pick ? 'คลิก 2 มุมรอบสัญลักษณ์… (ยกเลิก)' : 'ค้นหาสัญลักษณ์เหมือนกัน' }}
+        </button>
+        <label class="flex items-center gap-1" title="ยิ่งสูงยิ่งต้องเหมือนมาก">ความเหมือน <input type="range" min="0.6" max="0.95" step="0.01" v-model.number="m.find.thr" class="w-20"> {{ Math.round(m.find.thr*100) }}%</label>
+        <label class="flex items-center gap-1"><input type="checkbox" v-model="m.find.rot"> รวมที่หมุน/กลับด้าน</label>
+        <span class="text-slate-400">คลิก = เพิ่มจุด · คลิกจุดเดิม = ลบ</span>
+      </template>
     </div>
 
     <div class="grid xl:grid-cols-[1fr_380px] gap-3">
@@ -411,17 +455,29 @@ input.calc-err{border-color:#dc2626!important;box-shadow:0 0 0 2px rgba(220,38,3
                 <polygon v-if="it.type==='area'" :points="ptsStr(it.pts)" :fill="it.color" fill-opacity="0.18" :stroke="it.color" :stroke-width="m.selId===it.id?3.5:2" vector-effect="non-scaling-stroke"/>
                 <polyline v-if="it.type==='length'" :points="ptsStr(it.pts)" fill="none" :stroke="it.color" :stroke-width="m.selId===it.id?4:2.5" vector-effect="non-scaling-stroke"/>
                 <template v-if="it.type==='count'">
-                  <circle v-for="(p,pi) in it.pts" :key="pi" :cx="p[0]" :cy="p[1]" :r="7/m.zoom" :fill="it.color" fill-opacity="0.85" stroke="#fff" :stroke-width="1.5/m.zoom"/>
+                  <g v-for="(p,pi) in it.pts" :key="pi">
+                    <circle :cx="p[0]" :cy="p[1]" :r="7/m.zoom" :fill="it.color" fill-opacity="0.85" :stroke="m.countId===it.id && m.tool==='count'?'#111827':'#fff'" :stroke-width="1.5/m.zoom"/>
+                    <text :x="p[0]" :y="p[1]+3/m.zoom" :font-size="8/m.zoom" font-weight="700" fill="#fff" text-anchor="middle" style="pointer-events:none">{{ pi+1 }}</text>
+                  </g>
                 </template>
                 <text :x="labelPos(it)[0]" :y="labelPos(it)[1]" :font-size="12/m.zoom" font-weight="700" :fill="it.color" stroke="#fff" :stroke-width="3/m.zoom" paint-order="stroke" text-anchor="middle">{{ it.label }}: {{ fMeas(it) }}</text>
               </g>
               <!-- draft -->
               <template v-if="m.draft.length">
-                <polygon v-if="draftType==='area' && m.draft.length>1" :points="ptsStr(draftPtsWithCursor)" fill="#6366f1" fill-opacity="0.12" stroke="#6366f1" stroke-width="2" stroke-dasharray="6 4" vector-effect="non-scaling-stroke"/>
-                <polyline v-else-if="draftType!=='count'" :points="ptsStr(draftPtsWithCursor)" fill="none" :stroke="m.tool==='calibrate'?'#f59e0b':'#6366f1'" stroke-width="2.5" stroke-dasharray="6 4" vector-effect="non-scaling-stroke"/>
+                <rect v-if="m.find.pick && m.cursor" :x="Math.min(m.draft[0][0],m.cursor[0])" :y="Math.min(m.draft[0][1],m.cursor[1])" :width="Math.abs(m.cursor[0]-m.draft[0][0])" :height="Math.abs(m.cursor[1]-m.draft[0][1])" fill="#f59e0b" fill-opacity="0.12" stroke="#f59e0b" stroke-width="2" stroke-dasharray="5 3" vector-effect="non-scaling-stroke"/>
+                <polygon v-else-if="draftType==='area' && m.draft.length>1" :points="ptsStr(draftPtsWithCursor)" fill="#6366f1" fill-opacity="0.12" stroke="#6366f1" stroke-width="2" stroke-dasharray="6 4" vector-effect="non-scaling-stroke"/>
+                <polyline v-else-if="draftType!=='count' && !m.find.pick" :points="ptsStr(draftPtsWithCursor)" fill="none" :stroke="m.tool==='calibrate'?'#f59e0b':'#6366f1'" stroke-width="2.5" stroke-dasharray="6 4" vector-effect="non-scaling-stroke"/>
                 <circle v-for="(p,pi) in m.draft" :key="'d'+pi" :cx="p[0]" :cy="p[1]" :r="4/m.zoom" fill="#fff" stroke="#4f46e5" :stroke-width="2/m.zoom"/>
               </template>
-              <circle v-if="m.snap" :cx="m.snap[0]" :cy="m.snap[1]" :r="8/m.zoom" fill="none" stroke="#f43f5e" :stroke-width="2/m.zoom"/>
+              <g v-if="snapGlyph" style="pointer-events:none">
+                <rect v-if="snapGlyph.t==='rect'" :x="snapGlyph.x" :y="snapGlyph.y" :width="snapGlyph.w" :height="snapGlyph.w" fill="none" stroke="#e11d48" :stroke-width="2/m.zoom"/>
+                <polygon v-else-if="snapGlyph.t==='poly'" :points="snapGlyph.d" fill="none" stroke="#e11d48" :stroke-width="2/m.zoom"/>
+                <path v-else :d="snapGlyph.d" fill="none" stroke="#e11d48" :stroke-width="2/m.zoom"/>
+                <text :x="m.snap[0]+10/m.zoom" :y="m.snap[1]-9/m.zoom" :font-size="10/m.zoom" font-weight="700" fill="#e11d48" stroke="#fff" :stroke-width="3/m.zoom" paint-order="stroke">{{ SNAP_NAME[m.snap.kind] }}</text>
+              </g>
+              <g v-if="m.cursor && m.tool!=='count' && m.tool!=='select' && !m.find.pick && m.draft.length" style="pointer-events:none">
+                <text :x="m.cursor[0]+12/m.zoom" :y="m.cursor[1]+18/m.zoom" :font-size="11/m.zoom" font-weight="700" fill="#4338ca" stroke="#fff" :stroke-width="3/m.zoom" paint-order="stroke">{{ draftValueText }}</text>
+              </g>
             </g>
           </svg>
         </div>
@@ -451,6 +507,18 @@ input.calc-err{border-color:#dc2626!important;box-shadow:0 0 0 2px rgba(220,38,3
               <button @click.stop="openSend([it.id])" class="px-2 py-0.5 rounded bg-indigo-600 text-white hover:bg-indigo-700 font-semibold" title="ส่งค่าไปใช้ใน BOQ"><i class="fas fa-share"></i> ส่งไป BOQ</button>
               <button @click.stop="deleteMeas(it.id)" class="text-slate-400 hover:text-red-500 px-1"><i class="fas fa-trash"></i></button>
             </div>
+            <div v-if="it.type!=='count'" class="pl-5 mt-1 flex items-center gap-1.5 text-[10.5px]">
+              <span v-if="it.slope && it.slope.mode!=='none'" class="text-amber-700 bg-amber-50 rounded px-1"><i class="fas fa-mountain"></i> {{ slopeText(it.slope, it.type) }} · ราบ {{ planVal(it)!==null ? fQ(planVal(it)) : '-' }} {{ MUNIT[it.type] }}</span>
+              <button @click.stop="editSlope(it)" class="text-amber-700 hover:underline">{{ it.slope && it.slope.mode!=='none' ? 'แก้ความเอียง' : '+ ความเอียง' }}</button>
+            </div>
+            <div v-if="m.slopeEdit===it.id && it.slope" class="pl-5 mt-1 flex flex-wrap items-center gap-1 text-[11px] bg-amber-50 rounded p-1.5" @click.stop>
+              <select v-model="it.slope.mode" class="table-input w-auto text-[11px] py-0"><option v-for="o in SLOPE_MODES" :key="o[0]" :value="o[0]" v-show="!(o[0]==='h' && it.type==='area')">{{ o[1] }}</option></select>
+              <template v-if="it.slope.mode==='deg'"><input type="number" v-model.number="it.slope.deg" class="table-input w-14 py-0 text-center" step="0.5">°</template>
+              <template v-if="it.slope.mode==='rr'">ราบ<input type="number" v-model.number="it.slope.run" class="table-input w-12 py-0 text-center" step="0.1">:ดิ่ง<input type="number" v-model.number="it.slope.rise" class="table-input w-12 py-0 text-center" step="0.1"></template>
+              <template v-if="it.slope.mode==='h' && it.type==='length'">ดิ่ง<input type="number" v-model.number="it.slope.h" class="table-input w-14 py-0 text-center" step="0.1">ม.</template>
+              <select v-if="it.type==='length' && (it.slope.mode==='deg'||it.slope.mode==='rr')" v-model="it.slope.kind" class="table-input w-auto text-[11px] py-0"><option value="slope">ตามแนวลาด</option><option value="hip">ตะเข้</option></select>
+              <button @click="m.slopeEdit=null" class="ml-auto px-1.5 rounded bg-amber-600 text-white">ตกลง</button>
+            </div>
             <div v-if="measLinkedTo(it.id).length" class="pl-5 mt-1 text-[10.5px] text-indigo-600"><i class="fas fa-link"></i> ใช้ใน: {{ measLinkedTo(it.id).join(', ') }}</div>
           </div>
         </div>
@@ -460,7 +528,7 @@ input.calc-err{border-color:#dc2626!important;box-shadow:0 0 0 2px rgba(220,38,3
             <button @click="openSend(m.checked.slice())" class="px-2 py-1 rounded bg-indigo-600 text-white font-semibold" :disabled="!checkedSameUnit">ส่งผลรวมไป BOQ</button>
           </div>
           <div class="text-[11px] text-slate-500 leading-relaxed">
-            <b>วิธีใช้:</b> เลือกมาตราส่วนให้ตรงกับแบบ (PDF จาก CAD ขนาดกระดาษจริง) หรือใช้ <b>คาลิเบรต</b> คลิก 2 จุดบนระยะที่รู้ค่า → ใช้ <b>ความยาว</b> (คลิกหลายจุด), <b>พื้นที่</b>, <b>สี่เหลี่ยม</b>, <b>นับจำนวน</b> → <b>ส่งไป BOQ</b>. ค่าที่ส่งจะลิงก์ไว้ หากปรับมาตราส่วน/ตัวคูณ ค่าใน BOQ จะอัปเดตตาม
+            <b>วิธีใช้:</b> เลือกมาตราส่วนให้ตรงกับแบบ (PDF จาก CAD ขนาดกระดาษจริง) หรือใช้ <b>คาลิเบรต</b> คลิก 2 จุดบนระยะที่รู้ค่า → ใช้ <b>ความยาว</b> (คลิกหลายจุด), <b>พื้นที่</b>, <b>สี่เหลี่ยม</b>, <b>นับจำนวน</b> (มีค้นหาสัญลักษณ์อัตโนมัติ) → <b>ส่งไป BOQ</b>. <b>Snap</b> จับปลายเส้น/จุดตัด/กึ่งกลางของเส้นในแบบ (PDF จาก CAD) · <b>ความเอียง</b> สำหรับหลังคา/จันทัน/บันได ใส่เป็นองศา หรือระยะราบ:ดิ่ง. ค่าที่ส่งจะลิงก์ไว้ หากปรับมาตราส่วน/ตัวคูณ ค่าใน BOQ จะอัปเดตตาม
           </div>
         </div>
       </div>
@@ -1452,7 +1520,7 @@ const MIX_LIB = {"g":["1. วัสดุมวลรวมของงานค
 /* ตารางเหล็กรูปพรรณ SYS (Siam Yamato Steel) มอก. 1227-2558 / มอก. 1390-2566 — Catalog ฉบับ August 2026
    [family, nominal, H, B, t1, t2, r(r1), r2, area cm2, kg/m, mark(*|V), พื้นที่ผิว ตร.ม./ม., kg/m2(sheet pile)]
    พื้นที่ผิว (ทาสี) คำนวณจากเส้นรอบรูปหน้าตัด หักมุมโค้ง r; sheet pile ใช้ค่า Surface Area จาก catalog */
-const SYS_ROWS = [["H","100x50",100,50,5,7,8,null,11.85,9.3,"",0.376,null],["H","100x100",100,100,6,8,10,null,21.9,17.2,"",0.571,null],["H","125x125",125,125,6.5,9,10,null,30.31,23.8,"",0.72,null],["H","150x75",150,75,5,7,8,null,17.85,14,"",0.576,null],["H","150x100",148,100,6,9,11,null,26.84,21.1,"",0.665,null],["H","150x150",150,150,7,10,11,null,40.14,31.5,"",0.867,null],["H","175x90",175,90,5,8,9,null,23.04,18.1,"",0.684,null],["H","175x175",175,175,7.5,11,12,null,51.21,40.2,"",1.014,null],["H","200x100",198,99,4.5,7,11,null,23.18,18.2,"V",0.764,null],["H","200x100",200,100,5.5,8,11,null,27.16,21.3,"",0.77,null],["H","200x150",194,150,6,9,13,null,39.01,30.6,"",0.954,null],["H","200x200",200,200,8,12,13,null,63.53,49.9,"",1.162,null],["H","200x200",200,204,12,12,13,null,71.53,56.2,"*",1.17,null],["H","200x200",208,202,10,16,13,null,83.69,65.7,"*",1.182,null],["H","250x125",248,124,5,8,12,null,32.68,25.7,"V",0.961,null],["H","250x125",250,125,6,9,12,null,37.66,29.6,"",0.967,null],["H","250x175",244,175,7,11,16,null,56.24,44.1,"",1.147,null],["H","250x250",244,252,11,11,16,null,82.06,64.4,"V",1.446,null],["H","250x250",248,249,8,13,16,null,84.7,66.5,"*",1.448,null],["H","250x250",250,250,9,14,16,null,92.18,72.4,"",1.454,null],["H","250x250",250,255,14,14,16,null,104.7,82.2,"*",1.464,null],["H","300x150",298,149,5.5,8,13,null,40.8,32,"V",1.159,null],["H","300x150",300,150,6.5,9,13,null,46.78,36.7,"",1.165,null],["H","300x200",294,200,8,12,18,null,72.38,56.8,"",1.341,null],["H","300x200",298,201,9,14,18,null,83.36,65.4,"*",1.351,null],["H","300x300",294,302,12,12,18,null,107.7,84.5,"V",1.741,null],["H","300x300",298,299,9,14,18,null,110.8,87,"*",1.743,null],["H","300x300",300,300,10,15,18,null,119.8,94,"",1.749,null],["H","300x300",300,305,15,15,18,null,134.8,106,"*",1.759,null],["H","300x300",304,301,11,17,18,null,134.8,106,"*",1.759,null],["H","350x175",346,174,6,9,14,null,52.68,41.4,"V",1.352,null],["H","350x175",350,175,7,11,14,null,63.14,49.6,"",1.362,null],["H","350x175",354,176,8,13,14,null,73.68,57.8,"*",1.372,null],["H","350x250",336,249,8,12,20,null,88.15,69.2,"*",1.618,null],["H","350x250",340,250,9,14,20,null,101.5,79.7,"",1.628,null],["H","350x350",338,351,13,13,20,null,135.3,106,"*",2.02,null],["H","350x350",344,348,10,16,20,null,146,115,"V",2.026,null],["H","350x350",344,354,16,16,20,null,166.6,131,"*",2.038,null],["H","350x350",350,350,12,19,20,null,173.9,137,"",2.042,null],["H","350x350",350,357,19,19,20,null,198.4,156,"*",2.056,null],["H","400x200",396,199,7,11,16,null,72.16,56.6,"V",1.546,null],["H","400x200",400,200,8,13,16,null,84.12,66,"",1.556,null],["H","400x200",404,201,9,15,16,null,96.16,75.5,"*",1.567,null],["H","400x300",386,299,9,14,22,null,120.1,94.3,"*",1.912,null],["H","400x300",390,300,10,16,22,null,136,107,"",1.922,null],["H","400x400",388,402,15,15,22,null,178.5,140,"*",2.316,null],["H","400x400",394,398,11,18,22,null,186.8,147,"*",2.32,null],["H","400x400",400,400,13,21,22,null,218.7,172,"",2.336,null],["H","400x400",400,408,21,21,22,null,250.7,197,"*",2.352,null],["H","400x400",414,405,18,28,22,null,295.4,232,"V",2.374,null],["H","400x400",428,407,20,35,22,null,360.7,283,"",2.406,null],["H","450x200",446,199,8,12,18,null,84.3,66.2,"*",1.641,null],["H","450x200",450,200,9,14,18,null,96.76,76,"",1.651,null],["H","450x200",456,201,10,17,18,null,113.3,88.9,"*",1.665,null],["H","450x300",434,299,10,15,24,null,135,106,"*",2.003,null],["H","450x300",440,300,11,18,24,null,157.4,124,"",2.017,null],["H","450x300",446,302,13,21,24,null,184.3,145,"*",2.033,null],["H","500x200",496,199,9,14,20,null,101.3,79.5,"*",1.736,null],["H","500x200",500,200,10,16,20,null,114.2,89.6,"",1.746,null],["H","500x200",506,201,11,19,20,null,131.3,103,"*",1.76,null],["H","500x300",482,300,11,15,26,null,145.5,114,"*",2.097,null],["H","500x300",488,300,11,18,26,null,163.5,128,"",2.109,null],["H","500x300",494,302,13,21,26,null,191.4,150,"*",2.125,null],["H","600x200",596,199,10,15,22,null,120.5,94.6,"*",1.93,null],["H","600x200",600,200,11,17,22,null,134.4,106,"",1.94,null],["H","600x200",606,201,12,20,22,null,152.5,120,"*",1.954,null],["H","600x200",612,202,13,23,22,null,170.7,134,"*",1.968,null],["H","600x300",582,300,12,17,28,null,174.5,137,"*",2.292,null],["H","600x300",588,300,12,20,28,null,192.5,151,"",2.304,null],["H","600x300",594,302,14,23,28,null,222.4,175,"*",2.32,null],["H","700x300",692,300,13,20,28,null,211.5,166,"*",2.51,null],["H","700x300",700,300,13,24,28,null,235.5,185,"",2.526,null],["H","800x300",792,300,14,22,28,null,243.4,191,"*",2.708,null],["H","800x300",800,300,14,26,28,null,267.4,210,"",2.724,null],["H","900x300",890,299,15,23,28,null,270.9,213,"*",2.898,null],["H","900x300",900,300,16,28,28,null,309.8,243,"",2.92,null],["H","900x300",912,302,18,34,28,null,364,286,"V",2.948,null],["CT","50x50",50,50,5,7,8,null,5.93,4.65,"",0.193,null],["CT","50x100",50,100,6,8,10,null,10.95,8.6,"",0.291,null],["CT","62.5x125",62.5,125,6.5,9,10,null,15.16,11.9,"",0.366,null],["CT","75x75",75,75,5,7,8,null,8.925,7,"",0.293,null],["CT","75x100",74,100,6,9,11,null,13.42,10.55,"",0.339,null],["CT","75x150",75,150,7,10,11,null,20.07,15.75,"",0.441,null],["CT","87.5x90",87.5,90,5,8,9,null,11.5,9.05,"",0.347,null],["CT","87.5x175",87.5,175,7.5,11,12,null,25.61,20.1,"",0.515,null],["CT","100x100",99,99,4.5,7,11,null,11.59,9.1,"V",0.387,null],["CT","100x100",100,100,5.5,8,11,null,13.58,10.65,"",0.391,null],["CT","100x150",97,150,6,9,13,null,19.51,15.3,"",0.483,null],["CT","100x200",100,200,8,12,13,null,31.77,24.95,"",0.589,null],["CT","100x200",100,204,12,12,13,null,35.77,28.1,"*",0.597,null],["CT","100x200",104,202,10,16,13,null,41.85,32.85,"*",0.601,null],["CT","125x125",124,124,5,8,12,null,16.34,12.85,"V",0.486,null],["CT","125x125",125,125,6,9,12,null,18.83,14.8,"",0.49,null],["CT","125x175",122,175,7,11,16,null,28.12,22.05,"",0.58,null],["CT","125x250",122,252,11,11,16,null,41.03,32.2,"V",0.734,null],["CT","125x250",124,249,8,13,16,null,42.35,33.25,"*",0.732,null],["CT","125x250",125,250,9,14,16,null,46.09,36.2,"",0.736,null],["CT","125x250",125,255,14,14,16,null,52.34,41.1,"*",0.746,null],["CT","150x150",149,149,5.5,8,13,null,20.4,16,"V",0.585,null],["CT","150x150",150,150,6.5,9,13,null,23.39,18.35,"",0.589,null],["CT","150x200",147,200,8,12,18,null,36.19,28.4,"",0.678,null],["CT","150x200",149,201,9,14,18,null,41.68,32.7,"*",0.684,null],["CT","150x300",147,302,12,12,18,null,53.83,42.25,"V",0.882,null],["CT","150x300",149,299,9,14,18,null,55.4,43.5,"*",0.88,null],["CT","150x300",150,300,10,15,18,null,59.89,47,"",0.884,null],["CT","150x300",150,305,15,15,18,null,67.39,53,"*",0.894,null],["CT","150x300",152,301,11,17,18,null,67.41,53,"*",0.89,null],["CT","175x175",173,174,6,9,14,null,26.34,20.7,"V",0.682,null],["CT","175x175",175,175,7,11,14,null,31.57,24.8,"",0.688,null],["CT","175x175",177,176,8,13,14,null,36.84,28.9,"*",0.694,null],["CT","175x250",168,249,8,12,20,null,44.08,34.6,"*",0.817,null],["CT","175x250",170,250,9,14,20,null,50.76,39.85,"",0.823,null],["CT","175x350",169,351,13,13,20,null,67.63,53,"*",1.023,null],["CT","175x350",172,348,10,16,20,null,73,57.5,"V",1.023,null],["CT","175x350",172,354,16,16,20,null,83.32,65.5,"*",1.035,null],["CT","175x350",175,350,12,19,20,null,86.94,68.5,"",1.033,null],["CT","175x350",175,357,19,19,20,null,99.19,78,"*",1.047,null],["CT","200x200",198,199,7,11,16,null,36.08,28.3,"V",0.78,null],["CT","200x200",200,200,8,13,16,null,42.06,33,"",0.786,null],["CT","200x200",202,201,9,15,16,null,48.08,37.75,"*",0.792,null],["CT","200x300",193,299,9,14,22,null,60.05,47.15,"*",0.965,null],["CT","200x300",195,300,10,16,22,null,67.98,53.5,"",0.971,null],["CT","200x400",194,402,15,15,22,null,89.23,70,"",1.173,null],["CT","200x400",197,398,11,18,22,null,93.41,73.5,"*",1.171,null],["CT","200x400",200,400,13,21,22,null,109.3,86,"",1.181,null],["CT","200x400",200,408,21,21,22,null,125.3,98.5,"*",1.197,null],["CT","200x400",207,405,18,28,22,null,147.7,116,"V",1.205,null],["CT","225x200",223,199,8,12,18,null,42.15,33.1,"*",0.829,null],["CT","225x200",225,200,9,14,18,null,48.38,38,"",0.835,null],["CT","225x200",228,201,10,17,18,null,56.67,44.45,"*",0.843,null],["CT","225x300",217,299,10,15,24,null,67.52,53,"*",1.011,null],["CT","225x300",220,300,11,18,24,null,78.69,62,"",1.019,null],["CT","225x300",223,302,13,21,24,null,92.16,72.5,"*",1.029,null],["CT","250x200",248,199,9,14,20,null,50.64,39.75,"*",0.877,null],["CT","250x200",250,200,10,16,20,null,57.12,44.8,"",0.883,null],["CT","250x200",253,201,11,19,20,null,65.65,51.5,"*",0.891,null],["CT","250x300",241,300,11,15,26,null,72.76,57,"*",1.06,null],["CT","250x300",244,300,11,18,26,null,81.76,64,"",1.066,null],["CT","250x300",247,302,13,21,26,null,95.7,75,"*",1.076,null],["CT","300x200",298,199,10,15,22,null,60.23,47.3,"*",0.975,null],["CT","300x200",300,200,11,17,22,null,67.21,53,"",0.981,null],["CT","300x200",303,201,12,20,22,null,76.24,60,"*",0.989,null],["CT","300x200",306,202,13,23,22,null,85.33,67,"*",0.997,null],["CT","300x300",291,300,12,17,28,null,87.24,68.5,"*",1.158,null],["CT","300x300",294,300,12,20,28,null,96.24,75.5,"",1.164,null],["CT","300x300",297,302,14,23,28,null,111.2,87.5,"*",1.174,null],["CT","350x300",346,300,13,20,28,null,105.7,83,"*",1.268,null],["CT","350x300",350,300,13,24,28,null,117.7,92.5,"",1.276,null],["CT","400x300",396,300,14,22,28,null,121.7,95.5,"*",1.368,null],["CT","400x300",400,300,14,26,28,null,133.7,105,"",1.376,null],["CT","450x300",445,299,15,23,28,null,135.45,106.5,"*",1.464,null],["CT","450x300",450,300,16,28,28,null,154.9,121.5,"",1.476,null],["CT","450x300",456,302,18,34,28,null,182,143,"V",1.492,null],["I","150x75",150,75,5.5,9.5,9,4.5,21.83,17.1,"",0.566,null],["I","200x100",200,100,7,10,10,5,33.06,26,"",0.76,null],["I","200x150",200,150,9,16,15,7.5,64.16,50.4,"",0.943,null],["I","250x125",250,125,7.5,12.5,12,6,48.79,38.3,"",0.954,null],["I","250x125",250,125,10,19,21,10.5,70.73,55.5,"",0.926,null],["I","300x150",300,150,8,13,12,6,61.58,48.3,"",1.153,null],["I","300x150",300,150,10,18.5,19,9.5,83.47,65.5,"",1.131,null],["I","300x150",300,150,11.5,22,23,11.5,97.88,76.8,"",1.118,null],["I","350x150",350,150,9,15,13,6.5,74.58,58.5,"",1.248,null],["I","350x150",350,150,12,24,25,12.5,111.1,87.2,"",1.212,null],["I","400x150",400,150,10,18,17,8.5,91.73,72,"",1.336,null],["I","400x150",400,150,12.5,25,27,13.5,122.1,95.8,"",1.306,null],["I","450x175",450,175,11,20,19,9.5,116.8,91.7,"",1.529,null],["I","450x175",450,175,13,26,27,13.5,146.1,115,"",1.504,null],["I","600x190",600,190,13,25,25,12.5,169.4,133,"",1.87,null],["I","600x190",600,190,16,35,38,19,224.5,176,"",1.83,null],["C","75x40",75,40,5,7,8,4,8.818,6.92,"*",0.29,null],["C","100x50",100,50,5,7.5,8,4,11.92,9.36,"",0.38,null],["C","125x65",125,65,6,8,8,4,17.11,13.4,"",0.488,null],["C","150x75",150,75,6.5,10,10,5,23.71,18.6,"",0.574,null],["C","150x75",150,75,9,12.5,15,7.5,30.59,24,"",0.563,null],["C","180x75",180,75,7,10.5,11,5.5,27.2,21.4,"",0.632,null],["C","200x80",200,80,7.5,11,12,6,31.33,24.6,"",0.69,null],["C","200x90",200,90,8,13.5,14,7,38.65,30.3,"",0.726,null],["C","250x90",250,90,9,13,14,7,44.07,34.6,"",0.824,null],["C","250x90",250,90,11,14.5,17,8.5,51.17,40.2,"",0.816,null],["C","300x90",300,90,9,13,14,7,48.57,38.1,"",0.924,null],["C","300x90",300,90,10,15.5,19,9.5,55.74,43.8,"",0.915,null],["C","300x90",300,90,12,16,19,9.5,61.9,48.6,"",0.911,null],["C","380x100",380,100,10.5,16,18,9,69.39,54.5,"",1.116,null],["C","380x100",380,100,13,16.5,18,9,78.96,62,"*",1.111,null],["C","380x100",380,100,13,20,24,12,85.71,67.3,"",1.103,null],["L","75x75",75,75,6,6,8.5,4,8.727,6.85,"*",0.293,null],["L","75x75",75,75,9,9,8.5,6,12.69,9.96,"*",0.291,null],["L","75x75",75,75,12,12,8.5,6,16.56,13,"*",0.291,null],["L","90x90",90,90,6,6,10,5,10.55,8.28,"*",0.351,null],["L","90x90",90,90,7,7,10,5,12.22,9.59,"*",0.351,null],["L","90x90",90,90,10,10,10,7,17,13.3,"*",0.35,null],["L","90x90",90,90,12,12,1,4.8,20.3,15.9,"*",0.355,null],["L","90x90",90,90,13,13,10,7,21.711,17,"*",0.35,null],["L","100x100",100,100,7,7,10,5,13.62,10.7,"",0.391,null],["L","100x100",100,100,10,10,10,7,19,14.9,"",0.39,null],["L","100x100",100,100,12,12,12,4.8,22.7,17.8,"",0.391,null],["L","100x100",100,100,13,13,10,7,24.31,19.1,"",0.39,null],["L","120x120",120,120,8,8,12,5,18.76,14.7,"",0.471,null],["L","130x130",130,130,9,9,12,6,22.74,17.9,"",0.51,null],["L","130x130",130,130,12,12,12,8.5,29.76,23.4,"",0.508,null],["L","130x130",130,130,15,15,12,8.5,36.75,28.8,"",0.508,null],["L","150x150",150,150,12,12,14,7,34.77,27.3,"",0.588,null],["L","150x150",150,150,15,15,14,10,42.74,33.6,"",0.585,null],["L","150x150",150,150,19,19,14,10,53.38,41.9,"",0.585,null],["L","175x175",175,175,12,12,15,11,40.52,31.8,"",0.684,null],["L","175x175",175,175,15,15,15,11,50.21,39.4,"",0.684,null],["L","200x200",200,200,15,15,17,12,57.75,45.3,"",0.782,null],["L","200x200",200,200,20,20,17,12,76,59.7,"",0.782,null],["L","200x200",200,200,25,25,17,12,93.75,73.6,"",0.782,null],["L","250x250",250,250,25,25,24,12,119.4,93.7,"",0.979,null],["L","250x250",250,250,35,35,24,18,162.6,128,"",0.974,null],["SP","SP-II",122.5,437.5,10.5,null,null,null,61.18,48,"",1.35,120],["SP","SP-IIIA",170,437.5,13.1,null,null,null,74.4,58.4,"",1.46,146],["SP","SP-III",149,439,13,null,null,null,76.42,60,"",1.435,150],["SP","SP-IV",193.5,443,15.5,null,null,null,96.99,76.1,"",1.612,190]];
+const SYS_ROWS = [["H","100x50",100,50,5,7,8,null,11.85,9.3,"",0.376,null],["H","100x100",100,100,6,8,10,null,21.9,17.2,"",0.571,null],["H","125x125",125,125,6.5,9,10,null,30.31,23.8,"",0.72,null],["H","150x75",150,75,5,7,8,null,17.85,14,"",0.576,null],["H","150x100",148,100,6,9,11,null,26.84,21.1,"",0.665,null],["H","150x150",150,150,7,10,11,null,40.14,31.5,"",0.867,null],["H","175x90",175,90,5,8,9,null,23.04,18.1,"",0.684,null],["H","175x175",175,175,7.5,11,12,null,51.21,40.2,"",1.014,null],["H","200x100",198,99,4.5,7,11,null,23.18,18.2,"V",0.764,null],["H","200x100",200,100,5.5,8,11,null,27.16,21.3,"",0.77,null],["H","200x150",194,150,6,9,13,null,39.01,30.6,"",0.954,null],["H","200x200",200,200,8,12,13,null,63.53,49.9,"",1.162,null],["H","200x200",200,204,12,12,13,null,71.53,56.2,"*",1.17,null],["H","200x200",208,202,10,16,13,null,83.69,65.7,"*",1.182,null],["H","250x125",248,124,5,8,12,null,32.68,25.7,"V",0.961,null],["H","250x125",250,125,6,9,12,null,37.66,29.6,"",0.967,null],["H","250x175",244,175,7,11,16,null,56.24,44.1,"",1.147,null],["H","250x250",244,252,11,11,16,null,82.06,64.4,"V",1.446,null],["H","250x250",248,249,8,13,16,null,84.7,66.5,"*",1.448,null],["H","250x250",250,250,9,14,16,null,92.18,72.4,"",1.454,null],["H","250x250",250,255,14,14,16,null,104.7,82.2,"*",1.464,null],["H","300x150",298,149,5.5,8,13,null,40.8,32,"V",1.159,null],["H","300x150",300,150,6.5,9,13,null,46.78,36.7,"",1.165,null],["H","300x200",294,200,8,12,18,null,72.38,56.8,"",1.341,null],["H","300x200",298,201,9,14,18,null,83.36,65.4,"*",1.351,null],["H","300x300",294,302,12,12,18,null,107.7,84.5,"V",1.741,null],["H","300x300",298,299,9,14,18,null,110.8,87,"*",1.743,null],["H","300x300",300,300,10,15,18,null,119.8,94,"",1.749,null],["H","300x300",300,305,15,15,18,null,134.8,106,"*",1.759,null],["H","300x300",304,301,11,17,18,null,134.8,106,"*",1.759,null],["H","350x175",346,174,6,9,14,null,52.68,41.4,"V",1.352,null],["H","350x175",350,175,7,11,14,null,63.14,49.6,"",1.362,null],["H","350x175",354,176,8,13,14,null,73.68,57.8,"*",1.372,null],["H","350x250",336,249,8,12,20,null,88.15,69.2,"*",1.618,null],["H","350x250",340,250,9,14,20,null,101.5,79.7,"",1.628,null],["H","350x350",338,351,13,13,20,null,135.3,106,"*",2.02,null],["H","350x350",344,348,10,16,20,null,146,115,"V",2.026,null],["H","350x350",344,354,16,16,20,null,166.6,131,"*",2.038,null],["H","350x350",350,350,12,19,20,null,173.9,137,"",2.042,null],["H","350x350",350,357,19,19,20,null,198.4,156,"*",2.056,null],["H","400x200",396,199,7,11,16,null,72.16,56.6,"V",1.546,null],["H","400x200",400,200,8,13,16,null,84.12,66,"",1.556,null],["H","400x200",404,201,9,15,16,null,96.16,75.5,"*",1.567,null],["H","400x300",386,299,9,14,22,null,120.1,94.3,"*",1.912,null],["H","400x300",390,300,10,16,22,null,136,107,"",1.922,null],["H","400x400",388,402,15,15,22,null,178.5,140,"*",2.316,null],["H","400x400",394,398,11,18,22,null,186.8,147,"*",2.32,null],["H","400x400",400,400,13,21,22,null,218.7,172,"",2.336,null],["H","400x400",400,408,21,21,22,null,250.7,197,"*",2.352,null],["H","400x400",414,405,18,28,22,null,295.4,232,"V",2.374,null],["H","400x400",428,407,20,35,22,null,360.7,283,"",2.406,null],["H","450x200",446,199,8,12,18,null,84.3,66.2,"*",1.641,null],["H","450x200",450,200,9,14,18,null,96.76,76,"",1.651,null],["H","450x200",456,201,10,17,18,null,113.3,88.9,"*",1.665,null],["H","450x300",434,299,10,15,24,null,135,106,"*",2.003,null],["H","450x300",440,300,11,18,24,null,157.4,124,"",2.017,null],["H","450x300",446,302,13,21,24,null,184.3,145,"*",2.033,null],["H","500x200",496,199,9,14,20,null,101.3,79.5,"*",1.736,null],["H","500x200",500,200,10,16,20,null,114.2,89.6,"",1.746,null],["H","500x200",506,201,11,19,20,null,131.3,103,"*",1.76,null],["H","500x300",482,300,11,15,26,null,145.5,114,"*",2.097,null],["H","500x300",488,300,11,18,26,null,163.5,128,"",2.109,null],["H","500x300",494,302,13,21,26,null,191.4,150,"*",2.125,null],["H","600x200",596,199,10,15,22,null,120.5,94.6,"*",1.93,null],["H","600x200",600,200,11,17,22,null,134.4,106,"",1.94,null],["H","600x200",606,201,12,20,22,null,152.5,120,"*",1.954,null],["H","600x200",612,202,13,23,22,null,170.7,134,"*",1.968,null],["H","600x300",582,300,12,17,28,null,174.5,137,"*",2.292,null],["H","600x300",588,300,12,20,28,null,192.5,151,"",2.304,null],["H","600x300",594,302,14,23,28,null,222.4,175,"*",2.32,null],["H","700x300",692,300,13,20,28,null,211.5,166,"*",2.51,null],["H","700x300",700,300,13,24,28,null,235.5,185,"",2.526,null],["H","800x300",792,300,14,22,28,null,243.4,191,"*",2.708,null],["H","800x300",800,300,14,26,28,null,267.4,210,"",2.724,null],["H","900x300",890,299,15,23,28,null,270.9,213,"*",2.898,null],["H","900x300",900,300,16,28,28,null,309.8,243,"",2.92,null],["H","900x300",912,302,18,34,28,null,364,286,"V",2.948,null],["CT","50x50",50,50,5,7,8,null,5.93,4.65,"",0.193,null],["CT","50x100",50,100,6,8,10,null,10.95,8.6,"",0.291,null],["CT","62.5x125",62.5,125,6.5,9,10,null,15.16,11.9,"",0.366,null],["CT","75x75",75,75,5,7,8,null,8.925,7,"",0.293,null],["CT","75x100",74,100,6,9,11,null,13.42,10.55,"",0.339,null],["CT","75x150",75,150,7,10,11,null,20.07,15.75,"",0.441,null],["CT","87.5x90",87.5,90,5,8,9,null,11.5,9.05,"",0.347,null],["CT","87.5x175",87.5,175,7.5,11,12,null,25.61,20.1,"",0.515,null],["CT","100x100",99,99,4.5,7,11,null,11.59,9.1,"V",0.387,null],["CT","100x100",100,100,5.5,8,11,null,13.58,10.65,"",0.391,null],["CT","100x150",97,150,6,9,13,null,19.51,15.3,"",0.483,null],["CT","100x200",100,200,8,12,13,null,31.77,24.95,"",0.589,null],["CT","100x200",100,204,12,12,13,null,35.77,28.1,"*",0.597,null],["CT","100x200",104,202,10,16,13,null,41.85,32.85,"*",0.601,null],["CT","125x125",124,124,5,8,12,null,16.34,12.85,"V",0.486,null],["CT","125x125",125,125,6,9,12,null,18.83,14.8,"",0.49,null],["CT","125x175",122,175,7,11,16,null,28.12,22.05,"",0.58,null],["CT","125x250",122,252,11,11,16,null,41.03,32.2,"V",0.734,null],["CT","125x250",124,249,8,13,16,null,42.35,33.25,"*",0.732,null],["CT","125x250",125,250,9,14,16,null,46.09,36.2,"",0.736,null],["CT","125x250",125,255,14,14,16,null,52.34,41.1,"*",0.746,null],["CT","150x150",149,149,5.5,8,13,null,20.4,16,"V",0.585,null],["CT","150x150",150,150,6.5,9,13,null,23.39,18.35,"",0.589,null],["CT","150x200",147,200,8,12,18,null,36.19,28.4,"",0.678,null],["CT","150x200",149,201,9,14,18,null,41.68,32.7,"*",0.684,null],["CT","150x300",147,302,12,12,18,null,53.83,42.25,"V",0.882,null],["CT","150x300",149,299,9,14,18,null,55.4,43.5,"*",0.88,null],["CT","150x300",150,300,10,15,18,null,59.89,47,"",0.884,null],["CT","150x300",150,305,15,15,18,null,67.39,53,"*",0.894,null],["CT","150x300",152,301,11,17,18,null,67.41,53,"*",0.89,null],["CT","175x175",173,174,6,9,14,null,26.34,20.7,"V",0.682,null],["CT","175x175",175,175,7,11,14,null,31.57,24.8,"",0.688,null],["CT","175x175",177,176,8,13,14,null,36.84,28.9,"*",0.694,null],["CT","175x250",168,249,8,12,20,null,44.08,34.6,"*",0.817,null],["CT","175x250",170,250,9,14,20,null,50.76,39.85,"",0.823,null],["CT","175x350",169,351,13,13,20,null,67.63,53,"*",1.023,null],["CT","175x350",172,348,10,16,20,null,73,57.5,"V",1.023,null],["CT","175x350",172,354,16,16,20,null,83.32,65.5,"*",1.035,null],["CT","175x350",175,350,12,19,20,null,86.94,68.5,"",1.033,null],["CT","175x350",175,357,19,19,20,null,99.19,78,"*",1.047,null],["CT","200x200",198,199,7,11,16,null,36.08,28.3,"V",0.78,null],["CT","200x200",200,200,8,13,16,null,42.06,33,"",0.786,null],["CT","200x200",202,201,9,15,16,null,48.08,37.75,"*",0.792,null],["CT","200x300",193,299,9,14,22,null,60.05,47.15,"*",0.965,null],["CT","200x300",195,300,10,16,22,null,67.98,53.5,"",0.971,null],["CT","200x400",194,402,15,15,22,null,89.23,70,"",1.173,null],["CT","200x400",197,398,11,18,22,null,93.41,73.5,"*",1.171,null],["CT","200x400",200,400,13,21,22,null,109.3,86,"",1.181,null],["CT","200x400",200,408,21,21,22,null,125.3,98.5,"*",1.197,null],["CT","200x400",207,405,18,28,22,null,147.7,116,"V",1.205,null],["CT","225x200",223,199,8,12,18,null,42.15,33.1,"*",0.829,null],["CT","225x200",225,200,9,14,18,null,48.38,38,"",0.835,null],["CT","225x200",228,201,10,17,18,null,56.67,44.45,"*",0.843,null],["CT","225x300",217,299,10,15,24,null,67.52,53,"*",1.011,null],["CT","225x300",220,300,11,18,24,null,78.69,62,"",1.019,null],["CT","225x300",223,302,13,21,24,null,92.16,72.5,"*",1.029,null],["CT","250x200",248,199,9,14,20,null,50.64,39.75,"*",0.877,null],["CT","250x200",250,200,10,16,20,null,57.12,44.8,"",0.883,null],["CT","250x200",253,201,11,19,20,null,65.65,51.5,"*",0.891,null],["CT","250x300",241,300,11,15,26,null,72.76,57,"*",1.06,null],["CT","250x300",244,300,11,18,26,null,81.76,64,"",1.066,null],["CT","250x300",247,302,13,21,26,null,95.7,75,"*",1.076,null],["CT","300x200",298,199,10,15,22,null,60.23,47.3,"*",0.975,null],["CT","300x200",300,200,11,17,22,null,67.21,53,"",0.981,null],["CT","300x200",303,201,12,20,22,null,76.24,60,"*",0.989,null],["CT","300x200",306,202,13,23,22,null,85.33,67,"*",0.997,null],["CT","300x300",291,300,12,17,28,null,87.24,68.5,"*",1.158,null],["CT","300x300",294,300,12,20,28,null,96.24,75.5,"",1.164,null],["CT","300x300",297,302,14,23,28,null,111.2,87.5,"*",1.174,null],["CT","350x300",346,300,13,20,28,null,105.7,83,"*",1.268,null],["CT","350x300",350,300,13,24,28,null,117.7,92.5,"",1.276,null],["CT","400x300",396,300,14,22,28,null,121.7,95.5,"*",1.368,null],["CT","400x300",400,300,14,26,28,null,133.7,105,"",1.376,null],["CT","450x300",445,299,15,23,28,null,135.45,106.5,"*",1.464,null],["CT","450x300",450,300,16,28,28,null,154.9,121.5,"",1.476,null],["CT","450x300",456,302,18,34,28,null,182,143,"V",1.492,null],["I","150x75",150,75,5.5,9.5,9,4.5,21.83,17.1,"",0.566,null],["I","200x100",200,100,7,10,10,5,33.06,26,"",0.76,null],["I","200x150",200,150,9,16,15,7.5,64.16,50.4,"",0.943,null],["I","250x125",250,125,7.5,12.5,12,6,48.79,38.3,"",0.954,null],["I","250x125",250,125,10,19,21,10.5,70.73,55.5,"",0.926,null],["I","300x150",300,150,8,13,12,6,61.58,48.3,"",1.153,null],["I","300x150",300,150,10,18.5,19,9.5,83.47,65.5,"",1.131,null],["I","300x150",300,150,11.5,22,23,11.5,97.88,76.8,"",1.118,null],["I","350x150",350,150,9,15,13,6.5,74.58,58.5,"",1.248,null],["I","350x150",350,150,12,24,25,12.5,111.1,87.2,"",1.212,null],["I","400x150",400,150,10,18,17,8.5,91.73,72,"",1.336,null],["I","400x150",400,150,12.5,25,27,13.5,122.1,95.8,"",1.306,null],["I","450x175",450,175,11,20,19,9.5,116.8,91.7,"",1.529,null],["I","450x175",450,175,13,26,27,13.5,146.1,115,"",1.504,null],["I","600x190",600,190,13,25,25,12.5,169.4,133,"",1.87,null],["I","600x190",600,190,16,35,38,19,224.5,176,"",1.83,null],["C","75x40",75,40,5,7,8,4,8.818,6.92,"*",0.29,null],["C","100x50",100,50,5,7.5,8,4,11.92,9.36,"",0.38,null],["C","125x65",125,65,6,8,8,4,17.11,13.4,"",0.488,null],["C","150x75",150,75,6.5,10,10,5,23.71,18.6,"",0.574,null],["C","150x75",150,75,9,12.5,15,7.5,30.59,24,"",0.563,null],["C","180x75",180,75,7,10.5,11,5.5,27.2,21.4,"",0.632,null],["C","200x80",200,80,7.5,11,12,6,31.33,24.6,"",0.69,null],["C","200x90",200,90,8,13.5,14,7,38.65,30.3,"",0.726,null],["C","250x90",250,90,9,13,14,7,44.07,34.6,"",0.824,null],["C","250x90",250,90,11,14.5,17,8.5,51.17,40.2,"",0.816,null],["C","300x90",300,90,9,13,14,7,48.57,38.1,"",0.924,null],["C","300x90",300,90,10,15.5,19,9.5,55.74,43.8,"",0.915,null],["C","300x90",300,90,12,16,19,9.5,61.9,48.6,"",0.911,null],["C","380x100",380,100,10.5,16,18,9,69.39,54.5,"",1.116,null],["C","380x100",380,100,13,16.5,18,9,78.96,62,"*",1.111,null],["C","380x100",380,100,13,20,24,12,85.71,67.3,"",1.103,null],["L","75x75",75,75,6,6,8.5,4,8.727,6.85,"*",0.293,null],["L","75x75",75,75,9,9,8.5,6,12.69,9.96,"*",0.291,null],["L","75x75",75,75,12,12,8.5,6,16.56,13,"*",0.291,null],["L","90x90",90,90,6,6,10,5,10.55,8.28,"*",0.351,null],["L","90x90",90,90,7,7,10,5,12.22,9.59,"*",0.351,null],["L","90x90",90,90,10,10,10,7,17,13.3,"*",0.35,null],["L","90x90",90,90,12,12,11,4.8,20.3,15.9,"*",0.351,null],["L","90x90",90,90,13,13,10,7,21.71,17,"*",0.35,null],["L","100x100",100,100,7,7,10,5,13.62,10.7,"",0.391,null],["L","100x100",100,100,10,10,10,7,19,14.9,"",0.39,null],["L","100x100",100,100,12,12,12,4.8,22.7,17.8,"",0.391,null],["L","100x100",100,100,13,13,10,7,24.31,19.1,"",0.39,null],["L","120x120",120,120,8,8,12,5,18.76,14.7,"",0.471,null],["L","130x130",130,130,9,9,12,6,22.74,17.9,"",0.51,null],["L","130x130",130,130,12,12,12,8.5,29.76,23.4,"",0.508,null],["L","130x130",130,130,15,15,12,8.5,36.75,28.8,"",0.508,null],["L","150x150",150,150,12,12,14,7,34.77,27.3,"",0.588,null],["L","150x150",150,150,15,15,14,10,42.74,33.6,"",0.585,null],["L","150x150",150,150,19,19,14,10,53.38,41.9,"",0.585,null],["L","175x175",175,175,12,12,15,11,40.52,31.8,"",0.684,null],["L","175x175",175,175,15,15,15,11,50.21,39.4,"",0.684,null],["L","200x200",200,200,15,15,17,12,57.75,45.3,"",0.782,null],["L","200x200",200,200,20,20,17,12,76,59.7,"",0.782,null],["L","200x200",200,200,25,25,17,12,93.75,73.6,"",0.782,null],["L","250x250",250,250,25,25,24,12,119.4,93.7,"",0.979,null],["L","250x250",250,250,35,35,24,18,162.6,128,"",0.974,null],["SP","SP-II",122.5,437.5,10.5,null,null,null,61.18,48,"",1.35,120],["SP","SP-IIIA",170,437.5,13.1,null,null,null,74.4,58.4,"",1.46,146],["SP","SP-III",149,439,13,null,null,null,76.42,60,"",1.435,150],["SP","SP-IV",193.5,443,15.5,null,null,null,96.99,76.1,"",1.612,190]];
 </script>
 <script>
 /* ตารางเหล็กรูปพรรณ ธนาสาร (TCS / Thanasarn Central Steel) มอก.1227 / 1228 / 107 / 276 / 1479
@@ -1587,8 +1655,86 @@ const MTOOLS = [
   { key:'length', label:'ความยาว', icon:'fa-ruler-horizontal', tip:'คลิกหลายจุด ดับเบิลคลิก/Enter เพื่อจบ' },
   { key:'area', label:'พื้นที่', icon:'fa-draw-polygon', tip:'คลิกรอบรูป คลิกจุดแรกหรือ Enter เพื่อปิดรูป' },
   { key:'rect', label:'สี่เหลี่ยม', icon:'fa-vector-square', tip:'คลิกมุมตรงข้าม 2 จุด' },
-  { key:'count', label:'นับจำนวน', icon:'fa-location-dot', tip:'คลิกแต่ละตำแหน่ง Enter เพื่อจบ' }
+  { key:'count', label:'นับจำนวน', icon:'fa-location-dot', tip:'คลิกแต่ละตำแหน่งเพื่อนับทันที · คลิกจุดเดิมซ้ำ = ลบจุด · หรือกด "ค้นหาสัญลักษณ์เหมือนกัน"' }
 ];
+const COUNT_PRESETS = ['ประตู D1','ประตู D2','หน้าต่าง W1','หน้าต่าง W2','ช่องแสง','ดวงโคม','เต้ารับ','สวิตช์','โถสุขภัณฑ์','อ่างล้างหน้า','เสา','ฐานราก'];
+const SLOPE_MODES = [['none','ไม่เอียง'],['deg','มุม (องศา)'],['rr','ระยะราบ : ดิ่ง'],['h','ระยะดิ่งรวม (ม.)']];
+const SNAP_OPTS = [['end','ปลายเส้น','fa-square'],['int','จุดตัด','fa-xmark'],['mid','กึ่งกลาง','fa-play'],['near','บนเส้น','fa-grip-lines'],['meas','จุดที่วัดไว้','fa-circle-dot']];
+const SNAP_NAME = { end:'ปลายเส้น', int:'จุดตัด', mid:'กึ่งกลาง', near:'บนเส้น', meas:'จุดที่วัดไว้', first:'จุดแรก' };
+/* ---- เวกเตอร์เส้นจาก PDF (ใช้ snap) ---- */
+async function pdfSegments(page) {
+  const ops = await page.getOperatorList(), O = pdfjsLib.OPS, vt = page.getViewport({ scale: 1 }).transform;
+  const mul = (m, n) => [m[0]*n[0]+m[2]*n[1], m[1]*n[0]+m[3]*n[1], m[0]*n[2]+m[2]*n[3], m[1]*n[2]+m[3]*n[3], m[0]*n[4]+m[2]*n[5]+m[4], m[1]*n[4]+m[3]*n[5]+m[5]];
+  let ctm = [1,0,0,1,0,0]; const stack = [], segs = [];
+  const tp = (x, y) => { const m = mul(vt, ctm); return [m[0]*x+m[2]*y+m[4], m[1]*x+m[3]*y+m[5]]; };
+  const add = (a, b) => { if (segs.length < 400000 && Math.hypot(a[0]-b[0], a[1]-b[1]) > 0.2) segs.push(a[0], a[1], b[0], b[1]); };
+  for (let i = 0; i < ops.fnArray.length; i++) {
+    const fn = ops.fnArray[i], a = ops.argsArray[i];
+    if (fn === O.save) stack.push(ctm);
+    else if (fn === O.restore) ctm = stack.pop() || [1,0,0,1,0,0];
+    else if (fn === O.transform) ctm = mul(ctm, a);
+    else if (fn === O.paintFormXObjectBegin) { stack.push(ctm); if (a && a[0]) ctm = mul(ctm, a[0]); }
+    else if (fn === O.paintFormXObjectEnd) ctm = stack.pop() || [1,0,0,1,0,0];
+    else if (fn === O.constructPath) {
+      const [pops, c] = a; let k = 0, cur = null, start = null;
+      for (const op of pops) {
+        if (op === O.moveTo) { cur = start = tp(c[k], c[k+1]); k += 2; }
+        else if (op === O.lineTo) { const p = tp(c[k], c[k+1]); k += 2; if (cur) add(cur, p); cur = p; }
+        else if (op === O.curveTo) { const p = tp(c[k+4], c[k+5]); k += 6; if (cur) add(cur, p); cur = p; }
+        else if (op === O.curveTo2 || op === O.curveTo3) { const p = tp(c[k+2], c[k+3]); k += 4; if (cur) add(cur, p); cur = p; }
+        else if (op === O.closePath) { if (cur && start) add(cur, start); cur = start; }
+        else if (op === O.rectangle) { const x = c[k], y = c[k+1], w = c[k+2], h = c[k+3]; k += 4; const q = [tp(x,y), tp(x+w,y), tp(x+w,y+h), tp(x,y+h)]; for (let j = 0; j < 4; j++) add(q[j], q[(j+1)%4]); cur = start = q[0]; }
+      }
+    }
+  }
+  const CELL = 24, grid = new Map(), arr = Float32Array.from(segs);
+  for (let i = 0; i < arr.length; i += 4) {
+    const x0 = Math.floor(Math.min(arr[i], arr[i+2]) / CELL), x1 = Math.floor(Math.max(arr[i], arr[i+2]) / CELL), y0 = Math.floor(Math.min(arr[i+1], arr[i+3]) / CELL), y1 = Math.floor(Math.max(arr[i+1], arr[i+3]) / CELL);
+    if ((x1 - x0 + 1) * (y1 - y0 + 1) > 4000) continue;
+    for (let gx = x0; gx <= x1; gx++) for (let gy = y0; gy <= y1; gy++) { const key = gx * 100003 + gy; let b = grid.get(key); if (!b) grid.set(key, b = []); b.push(i); }
+  }
+  return { arr, grid, CELL, n: arr.length / 4 };
+}
+function segsNear(sg, x, y, r) {
+  const out = new Set(), C = sg.CELL;
+  for (let gx = Math.floor((x - r) / C); gx <= Math.floor((x + r) / C); gx++) for (let gy = Math.floor((y - r) / C); gy <= Math.floor((y + r) / C); gy++) { const b = sg.grid.get(gx * 100003 + gy); if (b) for (const i of b) out.add(i); }
+  return [...out];
+}
+/* ---- ค้นหาสัญลักษณ์ที่เหมือนกัน (normalized cross-correlation) ---- */
+async function findSymbols(gray, W, H, box, opt, onProg) {
+  const blur = (src, w, h) => { const o = new Float32Array(w * h); for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) { let s = 0, n = 0; for (let dy = -1; dy <= 1; dy++) { const yy = y + dy; if (yy < 0 || yy >= h) continue; for (let dx = -1; dx <= 1; dx++) { const xx = x + dx; if (xx < 0 || xx >= w) continue; s += src[yy * w + xx]; n++; } } o[y * w + x] = s / n; } return o; };
+  const I = blur(gray, W, H);
+  const bx = Math.max(0, Math.round(box.x)), by = Math.max(0, Math.round(box.y)), bw = Math.min(W - bx, Math.round(box.w)), bh = Math.min(H - by, Math.round(box.h));
+  if (bw < 4 || bh < 4) return [];
+  const base = []; for (let y = 0; y < bh; y++) { const r = []; for (let x = 0; x < bw; x++) r.push(I[(by + y) * W + bx + x]); base.push(r); }
+  const rot = t => t[0].map((_, x) => t.map(r => r[x]).reverse()), flip = t => t.map(r => r.slice().reverse());
+  let vars = [base]; if (opt.rot) { const r1 = rot(base), r2 = rot(r1), r3 = rot(r2); vars = [base, r1, r2, r3, flip(base), flip(r1), flip(r2), flip(r3)]; }
+  const seen = new Set(); vars = vars.filter(t => { const k = t.map(r => r.map(v => v.toFixed(2)).join(',')).join(';'); if (seen.has(k)) return false; seen.add(k); return true; });
+  const S = new Float64Array((W + 1) * (H + 1)), S2 = new Float64Array((W + 1) * (H + 1));
+  for (let y = 0; y < H; y++) { let rs = 0, rs2 = 0; for (let x = 0; x < W; x++) { const v = I[y * W + x]; rs += v; rs2 += v * v; S[(y + 1) * (W + 1) + x + 1] = S[y * (W + 1) + x + 1] + rs; S2[(y + 1) * (W + 1) + x + 1] = S2[y * (W + 1) + x + 1] + rs2; } }
+  const rect = (A, x, y, w, h) => A[(y + h) * (W + 1) + x + w] - A[y * (W + 1) + x + w] - A[(y + h) * (W + 1) + x] + A[y * (W + 1) + x];
+  const hits = []; let done = 0; const total = vars.reduce((s, t) => s + Math.max(0, H - t.length + 1), 0);
+  for (const T of vars) {
+    const th = T.length, tw = T[0].length, n = tw * th; let st = 0, st2 = 0; const nz = [];
+    for (let y = 0; y < th; y++) for (let x = 0; x < tw; x++) { const v = T[y][x]; st += v; st2 += v * v; if (v > 0.02) nz.push(y * W + x, v); }
+    const mt = st / n, sdt = Math.sqrt(Math.max(1e-9, st2 / n - mt * mt)); if (!nz.length) continue;
+    for (let y = 0; y + th <= H; y++) {
+      for (let x = 0; x + tw <= W; x++) {
+        const si = rect(S, x, y, tw, th); if (si < st * 0.6 || si > st * 1.6) continue;
+        const mi = si / n, sdi = Math.sqrt(Math.max(1e-9, rect(S2, x, y, tw, th) / n - mi * mi));
+        let dot = 0; const o = y * W + x; for (let k = 0; k < nz.length; k += 2) dot += I[o + nz[k]] * nz[k + 1];
+        const ncc = (dot / n - mi * mt) / (sdi * sdt); if (ncc < opt.thr - 0.08) continue;
+        let mn = 0; for (let yy = 0; yy < th; yy++) { const ro = o + yy * W, tr = T[yy]; for (let xx = 0; xx < tw; xx++) { const iv = I[ro + xx], tv = tr[xx]; mn += iv < tv ? iv : tv; } }
+        const dice = 2 * mn / (si + st), sc = Math.min(ncc, dice + 0.05);
+        if (sc >= opt.thr) hits.push([x + tw / 2, y + th / 2, sc]);
+      }
+      if (++done % 40 === 0) { onProg && onProg(done / total); await new Promise(r => setTimeout(r, 0)); }
+    }
+  }
+  hits.sort((a, b) => b[2] - a[2]); const rad = Math.min(bw, bh) * 0.6, keep = [];
+  for (const h of hits) if (!keep.some(k => Math.hypot(k[0] - h[0], k[1] - h[1]) < rad)) keep.push(h);
+  return keep;
+}
 const MICON = { length:'fa-ruler-horizontal text-sky-600', area:'fa-draw-polygon text-emerald-600', count:'fa-location-dot text-rose-600' };
 const MUNIT = { length:'ม.', area:'ตร.ม.', count:'จุด' };
 const MNAME = { length:'ความยาว', area:'พื้นที่', count:'จำนวน' };
@@ -1675,7 +1821,7 @@ const app = createApp({
     return {
       ...s,
       settings: { ...DEFAULT_SETTINGS },
-      CALC, MTOOLS, MICON, SCALE_PRESETS, FORM_LIST, cats: CATS, steelLib: markRaw(STEEL_LIB), SYS_FAM,
+      CALC, MTOOLS, MICON, MUNIT, COUNT_PRESETS, SLOPE_MODES, SNAP_OPTS, SNAP_NAME, SCALE_PRESETS, FORM_LIST, cats: CATS, steelLib: markRaw(STEEL_LIB), SYS_FAM,
       tab: 'boq',
       tabs: [
         { key:'project', label:'ข้อมูลโครงการ', icon:'fa-building' },
@@ -1699,7 +1845,9 @@ const app = createApp({
       tpso: { type:'10', ym:'', q:'', busy:false, status:'', statusErr:false, rows:[], heads:[], fetchedAt:null, meta:null, shot:null, paste:'', showPaste:false, showHelp:false },
       FF69_TYPES, FF_ADV, FF_RET, TPSO_TYPES, LIB_SRC_LIST: [['cgd', LIB_SRC.cgd.name], ['obec', LIB_SRC.obec.name]],
       lightbox: null,
-      m: { fileName:'', pageCount:0, page:1, zoom:1, pageW:800, pageH:600, tool:'select', draft:[], cursor:null, snap:null, selId:null, checked:[], onlyPage:false, scaleAll:true, scales:{}, items:[] },
+      m: { fileName:'', pageCount:0, page:1, zoom:1, pageW:800, pageH:600, tool:'select', draft:[], cursor:null, snap:null, selId:null, checked:[], onlyPage:false, scaleAll:true, scales:{}, items:[],
+        snapOn:true, snapOpt:{ end:true, int:true, mid:true, near:true, meas:true }, ortho:false, sl:{ mode:'none', deg:30, run:1, rise:0.5, h:1, kind:'slope' }, slopeEdit:null,
+        countId:null, find:{ pick:false, busy:false, pct:0, thr:0.85, rot:false, last:0 }, segInfo:'' },
       pan: { active:false }, calib: { show:false, real:null },
       send: { show:false, ids:[], value:0, unit:'', type:'', label:'', cat:'concrete', target:'new', field:'p1', link:true },
       printSel: { pr4:true, pr1k:true, pr1:true, pr3:true, mix:true, pr3c:true, ff:true, refs:true },
@@ -1837,9 +1985,17 @@ const app = createApp({
     pageMeasures() { return this.fileMeasures.filter(i => i.page === this.m.page); },
     listMeasures() { return this.m.onlyPage ? this.pageMeasures : this.fileMeasures; },
     draftType() { const t = this.m.tool; return (t === 'area' || t === 'rect') ? 'area' : (t === 'count' ? 'count' : 'length'); },
-    draftPtsWithCursor() { const d = this.m.draft.slice(); if (this.m.cursor && this.m.tool !== 'count') d.push(this.m.cursor); return d; },
+    draftPtsWithCursor() { const d = this.m.draft.slice(); if (this.m.cursor && this.m.tool !== 'count' && !this.m.find.pick) d.push(this.m.cursor); return d; },
+    slopeTool() { return ['length', 'area', 'rect'].includes(this.m.tool); },
+    countItems() { return this.fileMeasures.filter(i => i.type === 'count'); },
+    activeCount() { return this.m.items.find(i => i.id === this.m.countId && i.type === 'count') || null; },
+    snapGlyph() { const s = this.m.snap; if (!s) return null; const r = 7 / this.m.zoom, [x, y] = s;
+      if (s.kind === 'end' || s.kind === 'meas' || s.kind === 'first') return { t:'rect', x: x - r, y: y - r, w: 2 * r };
+      if (s.kind === 'mid') return { t:'poly', d: `${x},${y - r} ${x + r},${y + r} ${x - r},${y + r}` };
+      if (s.kind === 'int') return { t:'path', d: `M${x - r},${y - r}L${x + r},${y + r}M${x + r},${y - r}L${x - r},${y + r}` };
+      return { t:'path', d: `M${x - r},${y - r}L${x + r},${y - r}L${x - r},${y + r}L${x + r},${y + r}Z` }; },
     draftValueText() {
-      const fake = { type: this.m.tool === 'calibrate' ? 'length' : this.draftType, pts: this.draftPtsWithCursor, page: this.m.page, mult: 1 };
+      const fake = { type: this.m.tool === 'calibrate' ? 'length' : this.draftType, pts: this.draftPtsWithCursor, page: this.m.page, mult: 1, slope: this.curSlope() };
       if (this.m.tool === 'calibrate') { const d = this.polyLen(fake.pts); return `${d.toFixed(1)} หน่วย PDF`; }
       return this.fMeas(fake);
     },
@@ -2267,7 +2423,9 @@ const app = createApp({
       }
       if (this.tab === 'measure' && !inField && !this.calib.show && !this.send.show) {
         if (e.key === 'Enter') { e.preventDefault(); this.finishDraft(); }
-        else if (e.key === 'Escape') { this.m.draft = []; }
+        else if (e.key === 'Escape') { this.m.draft = []; this.m.find.pick = false; }
+        else if (e.key === 'F8') { e.preventDefault(); this.m.ortho = !this.m.ortho; }
+        else if (e.key === 'F3') { e.preventDefault(); this.m.snapOn = !this.m.snapOn; }
         else if (e.key === 'Backspace' && this.m.draft.length) { e.preventDefault(); this.m.draft.pop(); }
         else if (e.key === 'Delete' && this.m.selId) { this.deleteMeas(this.m.selId); }
       }
@@ -2319,6 +2477,12 @@ const app = createApp({
       const vp1 = page.getViewport({ scale: 1 }); this.m.pageW = vp1.width; this.m.pageH = vp1.height;
       if (fit) { await nextTick(); this.fitWidth(true); }
       await this.drawPage();
+      this.loadSegs(page);
+    },
+    async loadSegs(page) {
+      this._segs = null; this.m.segInfo = 'กำลังอ่านเส้นในแบบ…'; const pg = this.m.page;
+      try { const sg = await pdfSegments(page); if (this.m.page !== pg) return; this._segs = sg; this.m.segInfo = sg.n ? `snap ${sg.n.toLocaleString()} เส้น` : 'แบบเป็นภาพสแกน (snap ได้เฉพาะจุดที่วัด)'; }
+      catch (e) { console.warn(e); this.m.segInfo = ''; }
     },
     async drawPage() {
       const page = this._page, cv = this.$refs.pdfCanvas; if (!page || !cv) return;
@@ -2345,27 +2509,119 @@ const app = createApp({
       if (this.m.scaleAll) this.m.scales = { all: s }; else this.m.scales[this.m.page] = s;
       this.notify(`ตั้งมาตราส่วน 1:${n} ${this.m.scaleAll ? '(ทุกหน้า)' : '(หน้านี้)'}`);
     },
-    setTool(t) { this.m.tool = t; this.m.draft = []; if (t !== 'select' && t !== 'calibrate' && !this.currentScale) this.notify('ยังไม่ได้ตั้งมาตราส่วน — ค่าจะแสดงได้เมื่อกำหนดมาตราส่วนแล้ว', 'info'); },
+    setTool(t) { this.m.tool = t; this.m.draft = []; this.m.find.pick = false; this.m.snap = null; if (t !== 'select' && t !== 'calibrate' && !this.currentScale) this.notify('ยังไม่ได้ตั้งมาตราส่วน — ค่าจะแสดงได้เมื่อกำหนดมาตราส่วนแล้ว', 'info'); },
     svgPt(e) {
       const r = this.$refs.pdfSvg.getBoundingClientRect(); let x = (e.clientX - r.left) / this.m.zoom, y = (e.clientY - r.top) / this.m.zoom;
-      const tol = 8 / this.m.zoom; let snap = null;
-      const cands = []; this.pageMeasures.forEach(it => { if (it.type !== 'count') it.pts.forEach(p => cands.push(p)); });
-      if (this.m.draft.length >= 3 && this.draftType === 'area') cands.push(this.m.draft[0]);
-      for (const p of cands) { if (Math.hypot(p[0] - x, p[1] - y) <= tol) { snap = p; break; } }
+      const tol = 10 / this.m.zoom, last = this.m.draft[this.m.draft.length - 1];
+      const useSnap = this.m.snapOn && !e.altKey && this.m.tool !== 'count' && !this.m.find.pick && this.m.tool !== 'select';
+      let snap = null;
+      if (useSnap) snap = this.findSnap(x, y, tol);
       if (snap) { x = snap[0]; y = snap[1]; }
-      else if (e.shiftKey && this.m.draft.length) { const l = this.m.draft[this.m.draft.length - 1]; if (Math.abs(x - l[0]) > Math.abs(y - l[1])) y = l[1]; else x = l[0]; }
+      else if ((e.shiftKey || this.m.ortho) && last && this.m.tool !== 'count') {
+        const dx = x - last[0], dy = y - last[1], L = Math.hypot(dx, dy), st = Math.PI / 4, a = Math.round(Math.atan2(dy, dx) / st) * st;
+        x = last[0] + L * Math.cos(a); y = last[1] + L * Math.sin(a);
+      }
       return { p: [r3(x), r3(y)], snap };
+    },
+    findSnap(x, y, tol) {
+      const o = this.m.snapOpt, mk = (px, py, kind, ref) => { const a = [px, py]; a.kind = kind; a.ref = ref; return a; };
+      const best = { d: Infinity, p: null }, consider = (px, py, kind, pri, ref) => { const d = Math.hypot(px - x, py - y) + pri * tol * 0.35; if (Math.hypot(px - x, py - y) <= tol && d < best.d) { best.d = d; best.p = mk(px, py, kind, ref); } };
+      if (this.m.draft.length >= 3 && this.draftType === 'area') { const f = this.m.draft[0]; consider(f[0], f[1], 'first', -1, f); }
+      if (o.meas) this.pageMeasures.forEach(it => { if (it.type !== 'count') it.pts.forEach(p => consider(p[0], p[1], 'meas', 0, p)); });
+      this.m.draft.slice(0, -1).forEach(p => consider(p[0], p[1], 'meas', 0.2, p));
+      const sg = this._segs;
+      if (sg && sg.n && (o.end || o.mid || o.near || o.int)) {
+        const A = sg.arr, ids = segsNear(sg, x, y, tol).slice(0, 600);
+        for (const i of ids) {
+          const x1 = A[i], y1 = A[i + 1], x2 = A[i + 2], y2 = A[i + 3];
+          if (o.end) { consider(x1, y1, 'end', 0); consider(x2, y2, 'end', 0); }
+          if (o.mid) consider((x1 + x2) / 2, (y1 + y2) / 2, 'mid', 0.4);
+        }
+        if (o.int && !best.p) {
+          const near = ids.filter(i => { const x1 = A[i], y1 = A[i + 1], x2 = A[i + 2], y2 = A[i + 3], dx = x2 - x1, dy = y2 - y1, L2 = dx * dx + dy * dy || 1, t = Math.max(0, Math.min(1, ((x - x1) * dx + (y - y1) * dy) / L2)); return Math.hypot(x1 + t * dx - x, y1 + t * dy - y) <= tol; }).slice(0, 120);
+          for (let a = 0; a < near.length; a++) for (let b = a + 1; b < near.length; b++) {
+            const i = near[a], j = near[b], p = [A[i], A[i + 1]], r = [A[i + 2] - A[i], A[i + 3] - A[i + 1]], q = [A[j], A[j + 1]], u = [A[j + 2] - A[j], A[j + 3] - A[j + 1]];
+            const den = r[0] * u[1] - r[1] * u[0]; if (Math.abs(den) < 1e-9 * Math.hypot(...r) * Math.hypot(...u) + 1e-12) continue;
+            const t = ((q[0] - p[0]) * u[1] - (q[1] - p[1]) * u[0]) / den, w = ((q[0] - p[0]) * r[1] - (q[1] - p[1]) * r[0]) / den;
+            if (t < -1e-6 || t > 1 + 1e-6 || w < -1e-6 || w > 1 + 1e-6) continue;
+            consider(p[0] + t * r[0], p[1] + t * r[1], 'int', 0.15);
+          }
+        }
+        if (o.near && !best.p) {
+          for (const i of ids) { const x1 = A[i], y1 = A[i + 1], dx = A[i + 2] - x1, dy = A[i + 3] - y1, L2 = dx * dx + dy * dy; if (!L2) continue;
+            const t = Math.max(0, Math.min(1, ((x - x1) * dx + (y - y1) * dy) / L2)); consider(x1 + t * dx, y1 + t * dy, 'near', 1); }
+        }
+      }
+      return best.p;
     },
     onSvgMove(e) { if (this.m.tool === 'select') { this.m.cursor = null; return; } const { p, snap } = this.svgPt(e); this.m.cursor = p; this.m.snap = snap; },
     onSvgClick(e) {
       const t = this.m.tool; if (t === 'select') { this.m.selId = null; return; }
       const { p, snap } = this.svgPt(e);
-      if (t === 'area' && snap && this.m.draft.length >= 3 && snap === this.m.draft[0]) { this.finishDraft(); return; }
+      if (this.m.find.pick) { this.m.draft.push(p); if (this.m.draft.length === 2) { const [a, b] = this.m.draft; this.m.draft = []; this.m.find.pick = false; this.runFind(a, b); } return; }
+      if (t === 'count') { this.countClick(p); return; }
+      if (t === 'area' && snap && snap.kind === 'first') { this.finishDraft(); return; }
       this.m.draft.push(p);
       if (t === 'calibrate' && this.m.draft.length === 2) { this.calib.real = null; this.calib.show = true; nextTick(() => this.$refs.calibInput?.focus()); }
       if (t === 'rect' && this.m.draft.length === 2) this.finishDraft();
     },
-    onSvgDbl() { if (['length', 'area', 'count'].includes(this.m.tool)) this.finishDraft(); },
+    onSvgDbl() { if (['length', 'area'].includes(this.m.tool)) this.finishDraft(); },
+    /* ---- นับจำนวน ---- */
+    newCountItem(label, color) {
+      const n = this.m.items.filter(i => i.type === 'count').length + 1, pal = MCOLORS.count;
+      const it = { id: uid(), file: this.m.fileName, page: this.m.page, type: 'count', pts: [], label: label || `${MNAME.count} ${n}`, mult: 1, color: color || pal[(n - 1) % pal.length] };
+      this.m.items.push(it); this.m.countId = it.id; this.m.selId = it.id; return it;
+    },
+    countTarget() {
+      let it = this.activeCount;
+      if (it && it.page !== this.m.page) { const same = this.pageMeasures.find(x => x.type === 'count' && x.label === it.label); it = same || this.newCountItem(it.label, it.color); this.m.countId = it.id; }
+      return it || this.newCountItem();
+    },
+    countClick(p) {
+      const tol = 9 / this.m.zoom;
+      for (const it of this.pageMeasures) if (it.type === 'count') { const k = it.pts.findIndex(q => Math.hypot(q[0] - p[0], q[1] - p[1]) <= tol); if (k >= 0) { it.pts.splice(k, 1); this.m.countId = it.id; this.m.selId = it.id; return; } }
+      const it = this.countTarget(); it.pts.push(p); this.m.selId = it.id;
+    },
+    setCountGroup(v) {
+      if (v === '__new') { this.newCountItem(); return; }
+      if (v.startsWith('preset:')) { const name = v.slice(7); const ex = this.pageMeasures.find(x => x.type === 'count' && x.label === name); if (ex) { this.m.countId = ex.id; this.m.selId = ex.id; } else this.newCountItem(name); return; }
+      this.m.countId = v; this.m.selId = v; const it = this.activeCount; if (it && it.page !== this.m.page && this._pdfDoc) this.gotoPage(it.page);
+    },
+    startFind() { if (!this._page) return; this.m.tool = 'count'; nextTick(() => { this.m.find.pick = true; this.m.draft = []; }); this.notify('ลากกรอบรอบสัญลักษณ์ตัวอย่าง 1 ตัว: คลิกมุมบนซ้าย แล้วคลิกมุมล่างขวา', 'info'); },
+    async runFind(a, b) {
+      const f = this.m.find, page = this._page; if (!page || f.busy) return;
+      const bx = Math.min(a[0], b[0]), by = Math.min(a[1], b[1]), bw = Math.abs(a[0] - b[0]), bh = Math.abs(a[1] - b[1]);
+      if (bw < 2 || bh < 2) { this.notify('กรอบเล็กเกินไป', 'error'); return; }
+      const pg = this.m.page; f.busy = true; f.pct = 0;
+      try {
+        let sc = Math.min(4, Math.max(0.25, 28 / Math.max(bw, bh)));
+        const maxPx = 5e6; if (this.m.pageW * this.m.pageH * sc * sc > maxPx) sc = Math.sqrt(maxPx / (this.m.pageW * this.m.pageH));
+        const vp = page.getViewport({ scale: sc }), cv = document.createElement('canvas'); cv.width = Math.ceil(vp.width); cv.height = Math.ceil(vp.height);
+        const g = cv.getContext('2d', { willReadFrequently: true }); g.fillStyle = '#fff'; g.fillRect(0, 0, cv.width, cv.height);
+        await page.render({ canvasContext: g, viewport: vp }).promise;
+        const W = cv.width, H = cv.height, d = g.getImageData(0, 0, W, H).data, gray = new Float32Array(W * H);
+        for (let i = 0; i < W * H; i++) gray[i] = 1 - (0.299 * d[i * 4] + 0.587 * d[i * 4 + 1] + 0.114 * d[i * 4 + 2]) / 255;
+        const hits = await findSymbols(gray, W, H, { x: bx * sc, y: by * sc, w: bw * sc, h: bh * sc }, { thr: N(f.thr) || 0.8, rot: f.rot }, q => { f.pct = Math.round(q * 100); });
+        if (this.m.page !== pg) return;
+        const it = this.countTarget(), tol = Math.min(bw, bh) * 0.5; let added = 0;
+        hits.forEach(h => { const p = [r3(h[0] / sc), r3(h[1] / sc)]; if (!it.pts.some(q => Math.hypot(q[0] - p[0], q[1] - p[1]) < tol)) { it.pts.push(p); added++; } });
+        f.last = added; this.m.selId = it.id;
+        this.notify(`พบ ${hits.length} ตำแหน่ง · เพิ่มใน "${it.label}" ${added} จุด — ตรวจดูแล้วคลิกจุดที่ผิดเพื่อลบ หรือคลิกเพิ่มจุดที่ขาด`, 'success');
+      } catch (e) { console.error(e); this.notify('ค้นหาไม่สำเร็จ', 'error'); }
+      finally { f.busy = false; }
+    },
+    /* ---- ความลาดเอียง ---- */
+    curSlope() { const s = this.m.sl; if (!this.slopeTool || s.mode === 'none') return null; if (s.mode === 'h' && this.draftType === 'area') return null; return { mode: s.mode, deg: s.deg, run: s.run, rise: s.rise, h: s.h, kind: this.draftType === 'area' ? 'slope' : s.kind }; },
+    slopeTan(sl) { if (!sl) return 0; if (sl.mode === 'deg') { const d = N(sl.deg); return d > 0 && d < 89.9 ? Math.tan(d * Math.PI / 180) : 0; } if (sl.mode === 'rr') return N(sl.run) > 0 ? N(sl.rise) / N(sl.run) : 0; return 0; },
+    slopeFactor(sl, type) { const t = this.slopeTan(sl); if (!t) return 1; return (type === 'length' && sl.kind === 'hip') ? Math.sqrt(1 + t * t / 2) : Math.sqrt(1 + t * t); },
+    slopeText(sl, type) {
+      if (!sl || sl.mode === 'none') return '';
+      if (sl.mode === 'h') return type === 'length' ? `ระยะดิ่ง ${this.fQ(sl.h)} ม.` : '';
+      const t = this.slopeTan(sl); if (!t) return ''; const deg = Math.atan(t) * 180 / Math.PI;
+      return `${sl.kind === 'hip' && type === 'length' ? 'ตะเข้ ' : 'ลาด '}${deg.toFixed(1)}° ×${this.slopeFactor(sl, type).toFixed(3)}`;
+    },
+    planVal(it) { const s = this.scaleOf(it.page); if (!s) return null; return it.type === 'length' ? this.polyLen(it.pts) * s : this.polyArea(it.pts) * s * s; },
+    editSlope(it) { if (!it.slope) it.slope = { mode: 'deg', deg: 30, run: 1, rise: 0.5, h: 1, kind: 'slope' }; this.m.slopeEdit = this.m.slopeEdit === it.id ? null : it.id; },
     finishDraft() {
       const t = this.m.tool; let pts = [];
       this.m.draft.forEach(p => { const l = pts[pts.length - 1]; if (!l || Math.hypot(l[0] - p[0], l[1] - p[1]) > 1e-6) pts.push(p); });
@@ -2375,6 +2631,7 @@ const app = createApp({
       if ((type === 'length' && pts.length < 2) || (type === 'area' && pts.length < 3) || (type === 'count' && !pts.length)) { this.m.draft = []; return; }
       const n = this.m.items.filter(i => i.type === type).length + 1; const pal = MCOLORS[type];
       const it = { id: uid(), file: this.m.fileName, page: this.m.page, type, pts, label: `${MNAME[type]} ${n}`, mult: 1, color: pal[(n - 1) % pal.length] };
+      const sl = this.curSlope(); if (sl && type !== 'count') { it.slope = sl; it.label += ` (${sl.kind === 'hip' && type === 'length' && sl.mode !== 'h' ? 'ตะเข้' : 'เอียง'})`; }
       this.m.items.push(it); this.m.draft = []; this.m.selId = it.id;
     },
     saveCalib() {
@@ -2418,7 +2675,10 @@ const app = createApp({
       const mult = (it.mult === '' || it.mult === null || it.mult === undefined) ? 1 : N(it.mult);
       if (it.type === 'count') return it.pts.length * mult;
       const s = this.scaleOf(it.page); if (!s) return null;
-      return (it.type === 'length' ? this.polyLen(it.pts) * s : this.polyArea(it.pts) * s * s) * mult;
+      let v = it.type === 'length' ? this.polyLen(it.pts) * s : this.polyArea(it.pts) * s * s; const sl = it.slope;
+      if (sl && sl.mode === 'h') { if (it.type === 'length') v = Math.sqrt(v * v + N(sl.h) * N(sl.h)); }
+      else if (sl && sl.mode !== 'none') v *= this.slopeFactor(sl, it.type);
+      return v * mult;
     },
     fMeas(it) { const v = this.measVal(it); return v === null ? 'ไม่มีมาตราส่วน' : `${it.type === 'count' ? this.fQ(v, Number.isInteger(v)) : this.fQ(v)} ${MUNIT[it.type]}`; },
     openSend(ids) {
