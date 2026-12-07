@@ -1333,7 +1333,9 @@ input.calc-err{border-color:#dc2626!important;box-shadow:0 0 0 2px rgba(220,38,3
               <div class="flex flex-wrap items-center gap-2">
                 <span class="text-xs text-slate-500">ราคา</span>
                 <input type="text" inputmode="decimal" autocomplete="off" v-model.number="r.price" v-calc="[r, 'price']" @change="syncRefPrice(refModal.target)" class="table-input w-28 text-right font-bold">
-                <input v-model="r.unit" @change="syncRefPrice(refModal.target)" class="table-input w-20 text-center text-xs" placeholder="หน่วย">
+                <span class="text-xs text-slate-500">บาท ต่อ</span>
+                <input :id="'unit-'+r.id" v-model="r.unit" list="uc-units" @input="unitWarn===r.id && r.unit.trim() && (unitWarn=null)" @change="syncRefPrice(refModal.target)" class="table-input w-24 text-center text-xs" :class="!String(r.unit||'').trim() ? '!border-red-400 !bg-red-50 ring-2 ring-red-200' : ''" placeholder="หน่วย *">
+                <button v-if="!String(r.unit||'').trim() && targetUnit(refModal.target)" @click="r.unit=targetUnit(refModal.target); unitWarn=null; syncRefPrice(refModal.target)" class="text-[11px] px-1.5 py-0.5 rounded border border-slate-300 hover:bg-slate-100" title="ใช้หน่วยเดียวกับรายการ BOQ">= {{ targetUnit(refModal.target) }}</button>
                 <select v-if="refKinds(refModal.target).length" :value="refUse(refModal.target, r)" @change="r.use=$event.target.value; syncRefPrice(refModal.target)" class="table-input w-auto text-xs !py-0.5" title="แหล่งนี้นับเป็นราคาส่วนใด เมื่อคิดราคาต่ำสุด/เฉลี่ย">
                   <template v-if="'matPrice' in refModal.target"><option value="mat">นับเป็นค่าวัสดุ</option><option value="lab">นับเป็นค่าแรง</option><option v-if="r.use==='both'" value="both">วัสดุ+แรง</option></template>
                   <option v-else value="line">นับเป็นอัตรา</option>
@@ -1347,6 +1349,9 @@ input.calc-err{border-color:#dc2626!important;box-shadow:0 0 0 2px rgba(220,38,3
                   <button @click="applyRefPrice(r.price,'lab',r)" class="text-xs px-2 py-1 rounded bg-orange-500 text-white"><i class="fas fa-arrow-right"></i> ใช้เป็นค่าแรง</button>
                 </template>
                 <button v-else-if="refModal.target && refModal.target.lines" @click="applyRefPrice(r.price,'line',r)" class="text-xs px-2 py-1 rounded bg-purple-600 text-white">ใช้เป็นอัตราบรรทัดแรก</button>
+              </div>
+              <div v-if="!String(r.unit||'').trim()" class="text-xs rounded-lg px-2 py-1.5 border" :class="unitWarn===r.id ? 'bg-red-100 border-red-400 text-red-700 font-semibold animate-pulse' : 'bg-red-50 border-red-200 text-red-600'">
+                <i class="fas fa-triangle-exclamation"></i> ใส่หน่วยของราคาก่อนใช้ — ราคา {{ r.price !== null && r.price !== '' ? fNum(r.price) : '…' }} บาท <b>ต่อ อะไร?</b> (เช่น ต่อ ตัน, ต่อ เส้น, ต่อ ถุง 50 กก., ต่อ ตร.ม.) ดูจากหน้าเว็บร้านค้า
               </div>
               <div v-if="r.candidates && r.candidates.length" class="flex flex-wrap gap-1 items-center">
                 <span class="text-[11px] text-slate-500">{{ r.candidates[0].ctx && r.candidates[0].ctx.startsWith('อ่านจากภาพ') ? 'ราคาที่อ่านได้จากภาพ:' : 'ราคาที่พบในหน้า:' }}</span>
@@ -1397,6 +1402,9 @@ input.calc-err{border-color:#dc2626!important;box-shadow:0 0 0 2px rgba(220,38,3
           <button @click="useCropText" class="px-3 py-1 rounded-lg font-bold bg-blue-600 text-white hover:bg-blue-700 whitespace-nowrap">{{ crop.mode==='url' ? 'ใช้เป็นลิงก์' : 'ใช้เป็นชื่อร้าน' }}</button>
         </template>
         <template v-else-if="crop.cands.length">
+          <span class="text-slate-600 whitespace-nowrap">ต่อหน่วย</span>
+          <input id="crop-unit" v-if="crop.ref" v-model="crop.ref.unit" list="uc-units" @input="crop.unitErr=false" @keydown.enter="crop.ref.unit && useCropPrice(crop.cands[0].value)" class="table-input w-24 text-center" :class="(crop.unitErr || !String(crop.ref.unit||'').trim()) ? '!border-red-500 !bg-red-50 ring-2 ring-red-200' : ''" placeholder="หน่วย *">
+          <span v-if="crop.unitErr || !String(crop.ref?.unit||'').trim()" class="text-xs font-semibold" :class="crop.unitErr ? 'text-red-600 animate-pulse' : 'text-red-500'">← ใส่หน่วยก่อน (ราคานี้ ต่อ อะไร)</span>
           <span class="text-slate-600">อ่านได้:</span>
           <button v-for="(c,ci) in crop.cands" :key="ci" @click="useCropPrice(c.value)" class="px-3 py-1 rounded-lg font-bold border" :class="ci===0?'bg-blue-600 text-white border-blue-600 hover:bg-blue-700':'bg-white text-blue-700 border-blue-300 hover:bg-blue-50'" :title="c.ctx">
             {{ ci===0 ? 'ใช้ราคา ' : '' }}{{ fNum(c.value) }}</button>
@@ -1925,8 +1933,8 @@ const app = createApp({
       uc: { show:false, mode:'apply', srcUnit:'', tgtUnit:'', x:null, inv:false, cnt:'', yUnit:'', y:null, fy:1, fm:1, srcCnt:false, how:'', prices:[], name:'', item:null, from:'', value:1, qty:1 }, UNIT_QUICK,
       specModal: { show:false, kind:'concrete', name:'', weight:null, target:null },
       refCopy: { show:false, q:'', srcId:null, sel:{}, withPrice:true },
-      refModal: { show:false, target:null, url:'', busy:false, status:'', statusErr:false, statMode:'min', tab:'link', blocked:null }, ocrBusy:{}, lastOpenUrl:'', capt: { live:false, msg:'', now:false, cancel:false, warn:false, pending:null, back:false },
-      crop: { show:false, ref:null, img:'', zoom:1, box:null, drag:null, busy:false, text:'', cands:[], err:'', auto:true, mode:'price', val:'' },
+      refModal: { show:false, target:null, url:'', busy:false, status:'', statusErr:false, statMode:'min', tab:'link', blocked:null }, ocrBusy:{}, lastOpenUrl:'', unitWarn:null, capt: { live:false, msg:'', now:false, cancel:false, warn:false, pending:null, back:false },
+      crop: { show:false, ref:null, img:'', zoom:1, box:null, drag:null, busy:false, text:'', cands:[], err:'', auto:true, mode:'price', val:'', unitErr:false },
       lib: { src:'cgd', q:'', sec:-1, setName:true, limit:120, lastTab:'obec' },
       tpso: { type:'10', ym:'', q:'', busy:false, status:'', statusErr:false, rows:[], heads:[], fetchedAt:null, meta:null, shot:null, paste:'', showPaste:false, showHelp:false },
       FF69_TYPES, FF_ADV, FF_RET, TPSO_TYPES, LIB_SRC_LIST: [['cgd', LIB_SRC.cgd.name], ['obec', LIB_SRC.obec.name]],
@@ -3228,6 +3236,8 @@ const app = createApp({
     },
     useCropPrice(v) {
       const c = this.crop, ref = c.ref; if (!ref) return;
+      if (!String(ref.unit || '').trim()) { c.unitErr = true; nextTick(() => document.getElementById('crop-unit')?.focus()); return; }
+      c.unitErr = false;
       ref.price = v; ref.priceBox = c.box ? { x: +c.box.x.toFixed(4), y: +c.box.y.toFixed(4), w: +c.box.w.toFixed(4), h: +c.box.h.toFixed(4) } : null;
       ref.candidates = c.cands.concat((ref.candidates || []).filter(x => !c.cands.some(y => y.value === x.value))).slice(0, 12);
       this.closeCrop(); this.setStatus(`ใช้ราคา ${this.fNum(v)} จากกรอบที่เลือก — กรอบจะแสดงเป็นหลักฐานบนภาพ (ทั้งในหน้าพิมพ์และ Excel)`);
@@ -3485,9 +3495,14 @@ const app = createApp({
       list.forEach(p => { if (p.kind === 'mat' && 'matPrice' in t) t.matPrice = p.v; else if (p.kind === 'lab' && 'labPrice' in t) t.labPrice = p.v;
         else if (p.kind === 'line' && t.lines) { if (!t.lines.length) t.lines.push({ desc: '', qty: 1, unit: '', rate: 0 }); t.lines[0].rate = p.v; } });
     },
+    needUnit(ref) {
+      this.unitWarn = ref.id; this.notify('ใส่หน่วยของราคาก่อน (ราคานี้ ต่อ อะไร เช่น ต่อ ตัน, ต่อ เส้น, ต่อ ถุง)', 'error');
+      nextTick(() => { const el = document.getElementById('unit-' + ref.id); if (el) { el.focus(); el.scrollIntoView({ block: 'center', behavior: 'smooth' }); } });
+    },
     applyRefPrice(price, kind, ref) {
       if (price === null || price === '' || !isFinite(Number(price))) { this.notify('ยังไม่มีราคา', 'error'); return; }
       const t = this.refModal.target;
+      if (ref && !String(ref.unit || '').trim()) { this.needUnit(ref); return; }
       this.withUnitCheck({ unit: ref ? ref.unit : '', name: ref ? ref.title : '', prices: [{ kind, v: Number(price) }] }, (pr, note, unit, x, raw) => {
         this.putPrices(t, pr); if (ref && note && !String(ref.note || '').includes(note)) ref.note = [ref.note, note].filter(Boolean).join(' · ');
         if (ref) { ref.use = kind; ref.ux = !raw && x > 0 && x !== 1 ? x : null; ref.okUnit = this.targetUnit(t); this.syncRefPrice(t); }
