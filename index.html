@@ -230,9 +230,11 @@ input.calc-err{border-color:#dc2626!important;box-shadow:0 0 0 2px rgba(220,38,3
                     <input type="text" v-model="item.name" class="table-input" :placeholder="cat.ph" :list="cat.key==='steel'?'steel-lib':null" @change="cat.key==='steel' && applySteelLib(item)">
                     <button v-if="cat.key==='steel'" @click="openSecPick(item)" class="shrink-0 px-2 rounded bg-red-50 text-red-700 hover:bg-red-100" title="เลือกหน้าตัดจากตารางเหล็กรูปพรรณ (SYS) — ใส่น้ำหนักและพื้นที่ผิวทาสีให้อัตโนมัติ"><i class="fas fa-table-cells"></i></button>
                   </div>
-                  <div v-if="(['arch','paint','misc'].includes(cat.key) && canDeduct(cat.key,item)) || dedOn(cat.key,item) || (project.groupBy==='custom' && grpIds[item.grp])" class="flex items-center gap-1.5 mt-0.5 text-[10px] whitespace-nowrap">
+                  <div v-if="(['arch','paint','misc'].includes(cat.key) && canDeduct(cat.key,item)) || dedOn(cat.key,item) || canM2(cat.key,item) || (project.groupBy==='custom' && grpIds[item.grp])" class="flex items-center gap-1.5 mt-0.5 text-[10px] whitespace-nowrap">
                     <button v-if="canDeduct(cat.key,item)" @click="openDed(cat.key,item)" class="px-1.5 py-0.5 rounded border" :class="dedOn(cat.key,item) ? 'bg-amber-50 border-amber-300 text-amber-800 font-semibold' : 'border-dashed border-slate-300 text-slate-500 hover:border-amber-400 hover:text-amber-700'" title="หักพื้นที่ประตู หน้าต่าง ช่องเปิด ออกจากพื้นที่ผนัง/งานทาสี">
                       <i class="fas fa-door-open mr-0.5"></i>{{ dedOn(cat.key,item) ? 'หักช่องเปิด −'+fQ(dedArea(item))+' ตร.ม. ('+item.deducts.length+')' : 'หักช่องเปิด' }}</button>
+                    <button v-if="canM2(cat.key,item)" @click="openM2(cat.key,item)" class="px-1.5 py-0.5 rounded border" :class="item.m2 ? 'bg-indigo-50 border-indigo-300 text-indigo-800 font-semibold' : 'border-dashed border-slate-300 text-slate-500 hover:border-indigo-400 hover:text-indigo-700'" :title="item.m2 ? m2Note(item) : 'ราคาอ้างอิงเป็นต่อ ตร.ม. แต่ BOQ ใช้หน่วย '+(item.spec||'ชุด')+' — ใส่ขนาดต่อชุดเพื่อแปลงเป็นราคาต่อชุด'">
+                      <i class="fas fa-vector-square mr-0.5"></i>{{ item.m2 ? fQ(item.sw)+'×'+fQ(item.sh)+' ม. = '+fX(m2Area(item))+' ตร.ม./'+(item.spec||'ชุด') : 'ราคาต่อ ตร.ม. → ต่อ'+(item.spec||'ชุด') }}</button>
                     <span v-if="project.groupBy==='custom' && grpIds[item.grp]" class="px-1.5 py-0.5 rounded bg-sky-50 text-sky-700 border border-sky-200" title="หมวดในแบบ ปร.1 (แก้ที่แท็บ จัดหมวด / รวมรายการ)"><i class="fas fa-layer-group mr-0.5"></i>{{ grpIds[item.grp].name }}</span>
                   </div>
                   <div v-if="cat.key==='steel'" class="flex items-center gap-1 mt-0.5 text-[10px] text-slate-500 whitespace-nowrap">
@@ -298,9 +300,10 @@ input.calc-err{border-color:#dc2626!important;box-shadow:0 0 0 2px rgba(220,38,3
                   </select>
                   <div v-if="rndRule(cat.key,item) && qtyBase(cat.key,item)!==qtyOf(cat.key,item)" class="text-[10px] font-normal text-orange-600">ก่อนปัด {{ fQ(qtyBase(cat.key,item)) }}</div>
                 </td>
-                <td><input type="text" inputmode="decimal" autocomplete="off" v-model.number="item.matPrice" v-calc="[item, 'matPrice']" :readonly="!!item.mixId" class="table-input text-right text-emerald-700" :class="{linked: item.mixId}" :title="item.mixId ? 'ค่าวัสดุจากตารางวัสดุมวลรวม '+mixCodeOf(item.mixId)+' (แก้ที่แท็บวัสดุมวลรวม)' : ''">
+                <td><input type="text" inputmode="decimal" autocomplete="off" v-model.number="item.matPrice" v-calc="[item, 'matPrice']" :readonly="!!item.mixId || (item.m2 && (item.m2Mat!==null && item.m2Mat!==undefined && item.m2Mat!==''))" class="table-input text-right text-emerald-700" :class="{linked: item.mixId || (item.m2 && (item.m2Mat!==null && item.m2Mat!==undefined && item.m2Mat!==''))}" :title="item.mixId ? 'ค่าวัสดุจากตารางวัสดุมวลรวม '+mixCodeOf(item.mixId)+' (แก้ที่แท็บวัสดุมวลรวม)' : (item.m2 && (item.m2Mat!==null && item.m2Mat!==undefined && item.m2Mat!=='') ? m2Note(item)+' (แก้ที่ปุ่มขนาด/ชุด)' : '')">
+                  <div v-if="item.m2 && (item.m2Mat!==null && item.m2Mat!==undefined && item.m2Mat!=='')" class="text-[9px] text-indigo-700 text-right leading-none mt-0.5 cursor-pointer whitespace-nowrap" @click="openM2(cat.key,item)">{{ fNum(item.m2Mat) }}/ตร.ม.</div>
                   <div v-if="item.mixId" class="text-[9px] text-teal-700 text-right leading-none mt-0.5 cursor-pointer" @click="openMixFor(item)">มวลรวม {{ mixCodeOf(item.mixId) }}</div></td>
-                <td><input type="text" inputmode="decimal" autocomplete="off" v-model.number="item.labPrice" v-calc="[item, 'labPrice']" :readonly="item.labMode==='pct'" class="table-input text-right text-orange-600" :class="{linked: item.labMode==='pct'}" :title="item.labMode==='pct' ? 'ค่าแรง = ราคาวัสดุ × '+N(item.labPct)+'% (คำนวณอัตโนมัติ)' : ''">
+                <td><input type="text" inputmode="decimal" autocomplete="off" v-model.number="item.labPrice" v-calc="[item, 'labPrice']" :readonly="item.labMode==='pct' || (item.m2 && (item.m2Lab!==null && item.m2Lab!==undefined && item.m2Lab!=='' && item.labMode!=='pct'))" class="table-input text-right text-orange-600" :class="{linked: item.labMode==='pct' || (item.m2 && (item.m2Lab!==null && item.m2Lab!==undefined && item.m2Lab!=='' && item.labMode!=='pct'))}" :title="item.labMode==='pct' ? 'ค่าแรง = ราคาวัสดุ × '+N(item.labPct)+'% (คำนวณอัตโนมัติ)' : ''">
                   <div class="flex items-center justify-end gap-0.5 mt-0.5 text-[9.5px] leading-none whitespace-nowrap">
                     <button @click="toggleLabPct(item)" class="px-1 py-0.5 rounded font-bold" :class="item.labMode==='pct' ? 'bg-orange-500 text-white' : 'bg-slate-100 text-slate-500 hover:bg-orange-100 hover:text-orange-700'" :title="item.labMode==='pct' ? 'กดเพื่อกลับไปกรอกค่าแรงเป็นบาท' : 'คิดค่าแรงเป็น % ของราคาวัสดุ'">%</button>
                     <template v-if="item.labMode==='pct'"><input type="text" inputmode="decimal" autocomplete="off" v-model.number="item.labPct" v-calc="[item, 'labPct']" class="table-input text-[10px] text-center px-0.5 py-0" style="width:38px;flex:none"><span class="text-orange-700">% วัสดุ</span></template>
@@ -1684,6 +1687,52 @@ input.calc-err{border-color:#dc2626!important;box-shadow:0 0 0 2px rgba(220,38,3
 
   <!-- ===== Modal: unit check / converter ===== -->
   <transition name="fade">
+    <div v-if="m2.show && m2.item" class="no-print fixed inset-0 z-[240] flex items-center justify-center bg-black/50 p-4" @mousedown.self="m2.show=false">
+      <div class="bg-white rounded-xl shadow-2xl p-5 w-full max-w-lg max-h-[92vh] overflow-auto">
+        <h3 class="font-bold text-lg"><i class="fas fa-vector-square text-indigo-600 mr-2"></i>ราคาต่อ ตร.ม. → ราคาต่อ{{ m2.item.spec || 'ชุด' }}</h3>
+        <div class="text-xs text-slate-500 mb-3 truncate">{{ m2.item.name || '(ไม่มีชื่อ)' }} · ราคาอ้างอิงประตู หน้าต่าง มักเป็นบาท/ตร.ม. แต่ใน BOQ นับเป็น{{ m2.item.spec || 'ชุด' }} — ราคาต่อหน่วย = ราคาต่อ ตร.ม. × พื้นที่ 1 {{ m2.item.spec || 'ชุด' }}</div>
+        <div class="flex flex-wrap gap-1 mb-2 text-[11px]"><span class="text-slate-500 mr-1">ขนาดที่ใช้บ่อย:</span>
+          <button v-for="p in DED_PRESETS" :key="p.name" @click="m2Preset(p)" class="px-2 py-0.5 rounded-full border border-slate-300 hover:bg-indigo-50 hover:border-indigo-300">{{ p.name }} {{ p.w }}×{{ p.h }}</button></div>
+        <div class="grid grid-cols-3 gap-2 items-end mb-3">
+          <div><label class="field-label">กว้าง (ม.)</label><input type="text" inputmode="decimal" autocomplete="off" v-model.number="m2.item.sw" v-calc="[m2.item, 'sw']" class="table-input text-center" placeholder="0.90"></div>
+          <div><label class="field-label">สูง (ม.)</label><input type="text" inputmode="decimal" autocomplete="off" v-model.number="m2.item.sh" v-calc="[m2.item, 'sh']" class="table-input text-center" placeholder="2.00"></div>
+          <div class="p-2 rounded bg-indigo-50 text-indigo-900 text-sm text-center">พื้นที่ <b>{{ fX(m2Area(m2.item)) }}</b> ตร.ม./{{ m2.item.spec || 'ชุด' }}</div>
+        </div>
+        <table class="w-full text-sm mb-3">
+          <thead><tr class="text-xs text-slate-500"><th></th><th class="text-right p-1">บาท/ตร.ม.</th><th class="text-right p-1">บาท/{{ m2.item.spec || 'ชุด' }}</th></tr></thead>
+          <tr class="border-t"><td class="p-1 text-xs">ค่าวัสดุ</td>
+            <td class="p-1"><input type="text" inputmode="decimal" autocomplete="off" v-model.number="m2.item.m2Mat" v-calc="[m2.item, 'm2Mat']" class="table-input text-right text-emerald-700" placeholder="-"></td>
+            <td class="p-1 text-right font-bold text-emerald-700">{{ m2Area(m2.item)>0 && m2.item.m2Mat!==null && m2.item.m2Mat!=='' && m2.item.m2Mat!==undefined ? fNum(r2(N(m2.item.m2Mat)*m2Area(m2.item))) : '-' }}</td></tr>
+          <tr class="border-t"><td class="p-1 text-xs">ค่าแรง</td>
+            <td class="p-1"><input v-if="m2.item.labMode!=='pct'" type="text" inputmode="decimal" autocomplete="off" v-model.number="m2.item.m2Lab" v-calc="[m2.item, 'm2Lab']" class="table-input text-right text-orange-600" placeholder="(เว้นว่าง = กรอกเองต่อชุด)"><span v-else class="text-xs text-orange-700">คิดเป็น {{ N(m2.item.labPct) }}% ของวัสดุ</span></td>
+            <td class="p-1 text-right font-bold text-orange-600">{{ m2.item.labMode==='pct' ? fNum(r2(N(m2.item.matPrice)*N(m2.item.labPct)/100)) : (m2Area(m2.item)>0 && m2.item.m2Lab!==null && m2.item.m2Lab!=='' && m2.item.m2Lab!==undefined ? fNum(r2(N(m2.item.m2Lab)*m2Area(m2.item))) : 'กรอกเอง') }}</td></tr>
+        </table>
+        <div class="mb-3 rounded border border-sky-200 bg-sky-50/60 p-2">
+          <div class="flex flex-wrap items-center gap-2 mb-1 text-xs"><span class="font-semibold text-sky-900"><i class="fas fa-link mr-1"></i>ดึงจากราคาอ้างอิงของรายการนี้</span>
+            <template v-if="m2RefRows(m2.item).length">
+              <button @click="m2UseRef(m2.item,'min','both')" class="px-2 py-0.5 rounded-full border border-sky-300 bg-white hover:bg-sky-100">ใช้ต่ำสุด</button>
+              <button v-if="m2RefRows(m2.item).length>1" @click="m2UseRef(m2.item,'avg','both')" class="px-2 py-0.5 rounded-full border border-sky-300 bg-white hover:bg-sky-100">ใช้เฉลี่ย</button>
+            </template>
+            <button @click="m2.show=false; openRefModal(m2.item)" class="ml-auto px-2 py-0.5 rounded-full border border-slate-300 bg-white hover:bg-slate-50"><i class="fas fa-plus mr-1"></i>เพิ่ม/ค้นหาราคาอ้างอิง</button></div>
+          <div v-if="!m2RefRows(m2.item).length" class="text-[11px] text-slate-500">ยังไม่มีราคาอ้างอิงที่ใช้ได้ — เพิ่มจากห้องสมุด สพฐ./กรมบัญชีกลาง หรือลิงก์ร้านค้า แล้วเปิดหน้าต่างนี้อีกครั้ง</div>
+          <table v-else class="w-full text-xs">
+            <thead><tr class="text-slate-500"><th class="text-left p-1">แหล่ง</th><th class="text-right p-1">วัสดุ/ตร.ม.</th><th class="text-right p-1">แรง/ตร.ม.</th><th></th></tr></thead>
+            <tr v-for="r in m2RefRows(m2.item)" :key="r.id" class="border-t border-sky-100">
+              <td class="p-1"><div class="truncate max-w-[220px]" :title="r.title">{{ r.title }}</div><div class="text-[10px] text-slate-400">{{ r.how }}</div></td>
+              <td class="p-1 text-right"><button v-if="r.mat!==null" @click="m2UseRef(m2.item,r,'mat')" class="text-emerald-700 hover:underline" title="ใช้เฉพาะค่าวัสดุ">{{ fNum(r.mat) }}</button><span v-else class="text-slate-300">-</span></td>
+              <td class="p-1 text-right"><button v-if="r.lab!==null && m2.item.labMode!=='pct'" @click="m2UseRef(m2.item,r,'lab')" class="text-orange-600 hover:underline" title="ใช้เฉพาะค่าแรง">{{ fNum(r.lab) }}</button><span v-else class="text-slate-300">-</span></td>
+              <td class="p-1 text-right"><button @click="m2UseRef(m2.item,r,'both')" class="px-2 py-0.5 rounded bg-sky-600 text-white hover:bg-sky-700">ใช้</button></td></tr>
+          </table>
+        </div>
+        <div class="text-[11px] text-slate-500 mb-3">เปิดใช้แล้ว ค่าวัสดุ/ค่าแรงต่อ{{ m2.item.spec || 'ชุด' }}ในตาราง BOQ จะคำนวณอัตโนมัติ และเปลี่ยนตามเมื่อแก้ขนาด · ราคาอ้างอิงที่เป็นต่อ ตร.ม. (จากห้องสมุด สพฐ./กรมบัญชีกลาง/ลิงก์ร้านค้า) จะถูกคูณพื้นที่ให้เองเมื่อนำมาใช้</div>
+        <div class="flex flex-wrap justify-end gap-2">
+          <button v-if="m2.item.m2" @click="m2Enable(false); m2.show=false" class="px-3 py-1.5 rounded border text-slate-600 hover:bg-slate-50">เลิกคิดจาก ตร.ม. (กรอกราคาต่อชุดเอง)</button>
+          <button v-if="!m2.item.m2" @click="m2Enable(true); m2.item.m2 && (m2.show=false)" class="px-4 py-1.5 rounded bg-indigo-600 text-white font-semibold hover:bg-indigo-700"><i class="fas fa-check mr-1"></i>ใช้ราคาต่อ ตร.ม. × พื้นที่</button>
+          <button v-else @click="m2.show=false" class="px-4 py-1.5 rounded bg-indigo-600 text-white font-semibold hover:bg-indigo-700">เสร็จ</button>
+        </div>
+      </div>
+    </div>
+
     <div v-if="uc.show" class="no-print fixed inset-0 z-[250] flex items-center justify-center bg-black/50 p-4" @mousedown.self="ucCancel">
       <div class="bg-white rounded-xl shadow-2xl p-5 w-full max-w-lg max-h-[92vh] overflow-auto">
         <h3 class="text-lg font-bold mb-1"><i class="fas fa-right-left text-blue-600 mr-1"></i> {{ uc.mode==='apply' ? 'หน่วยราคาอ้างอิงไม่ตรงกับ BOQ' : 'เครื่องมือแปลงหน่วย' }}</h3>
@@ -1713,6 +1762,13 @@ input.calc-err{border-color:#dc2626!important;box-shadow:0 0 0 2px rgba(220,38,3
             <span>1 <b>{{ uc.srcUnit || '?' }}</b> =</span>
             <input v-model.number="uc.x" v-calc="[uc, 'x']" type="text" inputmode="decimal" autocomplete="off" min="0" class="table-input !w-36 text-right font-bold" placeholder="กรอกตัวเลข">
             <b>{{ uc.tgtUnit || '?' }}</b>
+          </div>
+          <div v-if="uc.mode==='apply' && uc.wh && uc.inv" class="mt-2 pt-2 border-t border-blue-200 text-sm">
+            <div class="flex items-center gap-1 flex-wrap"><span>ขนาด 1 {{ uc.tgtUnit }}: กว้าง</span>
+              <input v-model.number="uc.sw" v-calc="[uc, 'sw']" @input="ucFromWH" type="text" inputmode="decimal" autocomplete="off" class="table-input !w-20 text-center"> × สูง
+              <input v-model.number="uc.sh" v-calc="[uc, 'sh']" @input="ucFromWH" type="text" inputmode="decimal" autocomplete="off" class="table-input !w-20 text-center"> ม.
+              <button v-for="p in DED_PRESETS.slice(0,6)" :key="p.name" @click="uc.sw=p.w; uc.sh=p.h; ucFromWH()" class="text-[10px] px-1.5 py-0.5 rounded-full border border-slate-300 hover:bg-white">{{ p.w }}×{{ p.h }}</button></div>
+            <label class="flex items-center gap-1 mt-1 text-[12px]"><input type="checkbox" v-model="uc.keepM2"> จำขนาดนี้ไว้กับรายการ และคิดราคาต่อ{{ uc.tgtUnit }}จากราคาต่อ ตร.ม. (แก้ขนาดภายหลัง ราคาเปลี่ยนตาม)</label>
           </div>
           <div class="text-[11px] mt-1" :class="uc.x>0 ? 'text-slate-600' : 'text-amber-700'">{{ uc.how }}</div>
           <div v-if="uc.mode==='tool' && uc.name!==undefined" class="mt-2"><input v-model="uc.name" @change="ucRecalc" class="table-input text-xs" placeholder="(ไม่บังคับ) ชื่อวัสดุ เพื่อช่วยประมาณ เช่น เหล็กข้ออ้อย DB16 ยาว 10 ม., ปูนซีเมนต์ 50 กก./ถุง, กระเบื้อง 60x60 ซม."></div>
@@ -1883,7 +1939,7 @@ const SYS_SECTIONS = (typeof SYS_ROWS === 'undefined' ? [] : SYS_ROWS).map(([f, 
 const STEEL_LIB = Object.fromEntries(SYS_SECTIONS.map(x => [x.name, x]));
 // ชื่อรายการตรงกับตาราง หรือมีชื่อหน้าตัดอยู่ในชื่อ (เลือกชื่อที่ยาวที่สุด)
 const findSteel = name => { const n = String(name || '').trim(); if (STEEL_LIB[n]) return STEEL_LIB[n]; let best = null; SYS_SECTIONS.forEach(x => { if (n.includes(x.name) && (!best || x.name.length > best.name.length)) best = x; }); return best; };
-const APP_VER = 'v2569.12.15-i';
+const APP_VER = 'v2569.12.15-k';
 const CALC = {
   concrete: [{v:'w_l_h',t:'กว้าง×ยาว×สูง'},{v:'area_h',t:'พื้นที่×หนา/สูง'},{v:'direct',t:'ปริมาตรสุทธิ'}],
   formwork: [{v:'link_col',t:'🔗 จากคอนกรีต: เสา/ฐานราก (รอบรูป×สูง)'},{v:'link_beam',t:'🔗 จากคอนกรีต: คาน (ข้าง 2 ด้าน+ท้อง)'},{v:'link_slab',t:'🔗 จากคอนกรีต: ท้องพื้น'},{v:'perim_h',t:'เส้นรอบรูป×สูง'},{v:'w_l',t:'กว้าง×ยาว'},{v:'direct',t:'พื้นที่สุทธิ'}],
@@ -2123,10 +2179,10 @@ const app = createApp({
       toast: { show:false, message:'', type:'success', action:null }, toastTimer: null,
       collapsed: { other:false, concrete:false, formwork:false, rebar:false, steel:false, arch:false, paint:false, elec:false, sanit:false, misc:false, assembly:false }, secPick: { show:false, item:null, fam:'H', q:'', src:'' },
       search: '', flashId: null, DED_PRESETS, GRP_PRESETS, RND_DIGITS, RND_MODES,
-      ded: { show:false, item:null, cat:'', copyFrom:'' }, org: { sel:[], cat:'', grp:'', q:'', moveTo:'', pct:null, newName:'' },
+      ded: { show:false, item:null, cat:'', copyFrom:'' }, m2: { show:false, item:null, cat:'' }, org: { sel:[], cat:'', grp:'', q:'', moveTo:'', pct:null, newName:'' },
       busy: { excel:false }, modal: { settings:false },
       mixSel: null, mixFor: null, mixLib: { show:false, q:'', g:'', open:null }, MIX_LIB,
-      uc: { show:false, mode:'apply', srcUnit:'', tgtUnit:'', x:null, inv:false, cnt:'', yUnit:'', y:null, fy:1, fm:1, srcCnt:false, how:'', prices:[], name:'', item:null, from:'', value:1, qty:1 }, UNIT_QUICK,
+      uc: { show:false, mode:'apply', wh:false, sw:null, sh:null, keepM2:true, srcUnit:'', tgtUnit:'', x:null, inv:false, cnt:'', yUnit:'', y:null, fy:1, fm:1, srcCnt:false, how:'', prices:[], name:'', item:null, from:'', value:1, qty:1 }, UNIT_QUICK,
       specModal: { show:false, kind:'concrete', name:'', weight:null, target:null },
       refCopy: { show:false, q:'', srcId:null, sel:{}, withPrice:true },
       refModal: { show:false, target:null, url:'', busy:false, status:'', statusErr:false, statMode:'min', tab:'link', blocked:null }, ocrBusy:{}, lastOpenUrl:'', unitWarn:null, capt: { live:false, msg:'', now:false, cancel:false, warn:false, pending:null, back:false },
@@ -2448,6 +2504,7 @@ const app = createApp({
     if (!loaded) this.applyState(sampleState(), true);
     try { const s = JSON.parse(localStorage.getItem(LS_KEY + '_settings') || 'null'); if (s) this.settings = { ...DEFAULT_SETTINGS, ...s }; } catch (e) { /* ignore */ }
     this.$watch(() => this.mixes.map(m => m.id + ':' + this.mixPrice(m)).join('|'), () => this.syncMixes());
+    this.$watch(() => { let s = ''; this.eachHolder(h => { if (h.m2) s += `${h.id}:${h.sw}:${h.sh}:${h.m2Mat}:${h.m2Lab}:${h.labMode}|`; }); return s; }, () => this.syncM2(), { immediate: true });
     this.$watch(() => { let s = ''; this.eachHolder(h => { if (h.labMode === 'pct') s += `${h.id}:${h.matPrice}:${h.labPct}|`; }); return s; }, () => this.syncLabPct(), { immediate: true });
     this.$watch('settings', v => { try { localStorage.setItem(LS_KEY + '_settings', JSON.stringify(v)); } catch (e) { /* ignore */ } }, { deep: true });
   },
@@ -2808,6 +2865,78 @@ const app = createApp({
       src.deducts.forEach(d => this.ded.item.deducts.push({ ...d, id: uid() })); this.ded.copyFrom = ''; this.notify(`คัดลอกช่องเปิด ${src.deducts.length} รายการ`);
     },
     /* ---- ค่าแรงเป็น % ของราคาวัสดุ ---- */
+    /* ---------- ราคาต่อ ตร.ม. → ราคาต่อชุด (ประตู หน้าต่าง ฯลฯ ที่ BOQ ใช้หน่วย ชุด/บาน) ---------- */
+    m2Area(h) { return h ? Math.round(N(h.sw) * N(h.sh) * 10000) / 10000 : 0; },
+    isCountUnit(u) { return !!String(u || '').trim() && !unitInfo(u); },
+    canM2(cat, i) { return !!i && (i.m2 || (['arch', 'misc', 'elec', 'sanit'].includes(cat) && this.isCountUnit(i.spec))); },
+    syncM2() {
+      this.eachHolder(h => {
+        if (!h.m2) return; const a = this.m2Area(h); if (!(a > 0)) return;
+        if (h.m2Mat !== null && h.m2Mat !== undefined && h.m2Mat !== '') { const v = r2(N(h.m2Mat) * a); if (h.matPrice !== v) h.matPrice = v; }
+        if (h.labMode !== 'pct' && h.m2Lab !== null && h.m2Lab !== undefined && h.m2Lab !== '') { const v = r2(N(h.m2Lab) * a); if (h.labPrice !== v) h.labPrice = v; }
+      });
+    },
+    m2Note(h) { const a = this.m2Area(h); if (!h || !h.m2 || !(a > 0)) return '';
+      const p = []; if (h.m2Mat !== null && h.m2Mat !== undefined && h.m2Mat !== '') p.push(`ค่าวัสดุ ${this.fNum(h.m2Mat)}`); if (h.labMode !== 'pct' && h.m2Lab !== null && h.m2Lab !== undefined && h.m2Lab !== '') p.push(`ค่าแรง ${this.fNum(h.m2Lab)}`);
+      return `ราคาต่อ ${h.spec || 'ชุด'} = ${p.join(' / ') || '-'} บาท/ตร.ม. × ${this.fQ(h.sw)}×${this.fQ(h.sh)} ม. (${this.fX(a)} ตร.ม./${h.spec || 'ชุด'})`; },
+    openM2(cat, h) {
+      if (!h.m2 && !(this.m2Area(h) > 0)) { const g = this.guessWH(h.name); if (g) { h.sw = g[0]; h.sh = g[1]; } }
+      const a = this.m2Area(h);
+      if (!h.m2) { if (h.m2Mat === undefined) h.m2Mat = a > 0 && N(h.matPrice) ? Math.round(N(h.matPrice) / a * 100) / 100 : null;
+        if (h.m2Lab === undefined) h.m2Lab = a > 0 && N(h.labPrice) && h.labMode !== 'pct' ? Math.round(N(h.labPrice) / a * 100) / 100 : null; }
+      if ((h.m2Mat === null || h.m2Mat === undefined || h.m2Mat === '') && (h.m2Lab === null || h.m2Lab === undefined || h.m2Lab === '') && (h.refs || []).length) {
+        const g = this.m2RefAgg(h, h.priceMode === 'avg' ? 'avg' : 'min'); if (g.mat !== undefined) h.m2Mat = g.mat; if (g.lab !== undefined && h.labMode !== 'pct') h.m2Lab = g.lab; }
+      Object.assign(this.m2, { show: true, item: h, cat });
+    },
+    guessWH(name) {
+      const m = String(name || '').match(/([0-9]+(?:\.[0-9]+)?)\s*[x×X*]\s*([0-9]+(?:\.[0-9]+)?)\s*(ซม|ม|มม|cm|mm|m)?\.?(?![ก-๙a-z])/i); if (!m) return null;
+      let k = { 'ซม': 0.01, 'cm': 0.01, 'มม': 0.001, 'mm': 0.001, 'ม': 1, 'm': 1 }[String(m[3] || '').toLowerCase()];
+      const a = Number(m[1]), b = Number(m[2]); if (!k) k = Math.max(a, b) > 20 ? (Math.max(a, b) > 400 ? 0.001 : 0.01) : 1;
+      return [Math.round(a * k * 1000) / 1000, Math.round(b * k * 1000) / 1000];
+    },
+    m2RefRows(h) {
+      if (!h || !(h.refs || []).length) return [];
+      const a = this.m2Area(h), out = [];
+      h.refs.forEach((r, i) => {
+        const row = { i, id: r.id, title: r.title || r.url || ('แหล่งที่ ' + (i + 1)), mat: null, lab: null, how: '' };
+        const use = this.refUse(h, r), kinds = use === 'both' ? ['mat', 'lab'] : (use === 'mat' || use === 'lab' ? [use] : []);
+        if (!kinds.length) return;
+        const S = r.srcP, su = S && unitInfo(S.unit), ru = unitInfo(r.unit);
+        if (su && su[0] === 'a') {                                  // ราคาต้นทางเป็นต่อ ตร.ม. (บันทึกไว้ตอนดึงราคา)
+          kinds.forEach(k => { const v = N(S.p[k]); if (v > 0) row[k] = Math.round(v / su[1] * 10000) / 10000; });
+          row.how = `ต้นทาง บาท/${S.unit}`;
+        } else if (ru && ru[0] === 'a') {                           // อ้างอิงบันทึกเป็นต่อ ตร.ม.
+          kinds.forEach(k => { const v = use === 'both' ? N(k === 'mat' ? r.pm : r.pl) : N(r.price); if (v > 0) row[k] = Math.round(v / ru[1] * 10000) / 10000; });
+          row.how = `บาท/${r.unit}`;
+        } else {
+          const m = String(r.note || '').match(/แปลงหน่วย:(.*)/), got = [];
+          if (m) { const re = /([0-9][0-9,]*(?:\.[0-9]+)?)\s*บาท\/(ตร\.ม\.|ตร\.ซม\.|ตร\.ว\.|ตร\.ฟุต)/g; let x; while ((x = re.exec(m[1]))) { const ui = unitInfo(x[2]); if (ui && ui[0] === 'a') got.push(Number(x[1].replace(/,/g, '')) / ui[1]); } }
+          if (got.length >= kinds.length) { kinds.forEach((k, j) => { row[k] = Math.round(got[j] * 10000) / 10000; }); row.how = 'จากหมายเหตุแปลงหน่วย'; }
+          else if (a > 0 && (!r.unit || this.isCountUnit(r.unit))) {   // อ้างอิงเป็นราคาต่อชุด → หารด้วยพื้นที่ปัจจุบัน
+            kinds.forEach(k => { const v = use === 'both' ? N(k === 'mat' ? r.pm : r.pl) : (N(r.ux) > 0 ? N(r.price) / N(r.ux) : N(r.price)); if (v > 0) row[k] = Math.round(v / a * 10000) / 10000; });
+            row.how = `ราคาต่อ${r.unit || 'ชุด'} ÷ ${this.fX(a)} ตร.ม.`;
+          } else return;
+        }
+        if (row.mat !== null || row.lab !== null) out.push(row);
+      });
+      return out;
+    },
+    m2RefAgg(h, how) {
+      const rows = this.m2RefRows(h), o = {};
+      ['mat', 'lab'].forEach(k => { const v = rows.map(r => r[k]).filter(x => x !== null); if (v.length) o[k] = how === 'min' ? Math.min(...v) : Math.round(v.reduce((s, x) => s + x, 0) / v.length * 10000) / 10000; });
+      return o;
+    },
+    m2UseRef(h, src, what) {
+      if (!h) return; const o = src === 'min' || src === 'avg' ? this.m2RefAgg(h, src) : src;
+      let n = 0;
+      if ((what === 'mat' || what === 'both') && o.mat !== null && o.mat !== undefined) { h.m2Mat = o.mat; n++; }
+      if ((what === 'lab' || what === 'both') && o.lab !== null && o.lab !== undefined && h.labMode !== 'pct') { h.m2Lab = o.lab; n++; }
+      if (!n) { this.notify('แหล่งนี้ไม่มีราคาส่วนที่เลือก', 'error'); return; }
+      if (h.m2) this.syncM2();
+      this.notify(`ดึงราคาต่อ ตร.ม. จากอ้างอิงแล้ว${h.m2 ? '' : ' — กด "ใช้ราคาต่อ ตร.ม. × พื้นที่" เพื่อเปิดใช้'}`);
+    },
+    m2Preset(p) { const h = this.m2.item; if (!h) return; h.sw = p.w; h.sh = p.h; },
+    m2Enable(on) { const h = this.m2.item; if (!h) return; h.m2 = !!on; if (on) { if (!(this.m2Area(h) > 0)) { this.notify('กรอกกว้าง × สูง ต่อ 1 ชุดก่อน', 'error'); h.m2 = false; return; } if (h.mixId) delete h.mixId; this.syncM2(); } },
     toggleLabPct(h) {
       if (h.labMode === 'pct') { h.labMode = null; return; }
       h.labPct = N(h.labPct) || (N(h.matPrice) > 0 && N(h.labPrice) > 0 ? r2(N(h.labPrice) / N(h.matPrice) * 100) : 30);
@@ -3183,7 +3312,7 @@ const app = createApp({
     },
 
     /* ---------- price references & capture ---------- */
-    newRef(o) { return { id: uid(), url:'', title:'', price:null, unit:'', note:'', capturedAt: new Date().toISOString(), img:null, imgW:0, imgH:0, candidates:[], method:'manual', ...o }; },
+    newRef(o) { const s = this._ucSrc; return { id: uid(), url:'', title:'', price:null, unit:'', note:'', capturedAt: new Date().toISOString(), img:null, imgW:0, imgH:0, candidates:[], method:'manual', ...(s && s.unit ? { srcP: JSON.parse(JSON.stringify(s)) } : {}), ...o }; },
     openRefModal(h, tab) { if (!h.refs) h.refs = []; this.refCopy.show = false; Object.assign(this.refModal, { show: true, target: h, url: '', status: '', statusErr: false, busy: false, tab: tab || 'link', blocked: null }); if (tab) this.openLibTab(tab); },
     /* ---------- คัดลอกแหล่งอ้างอิงจากรายการอื่น ---------- */
     holderName(h) { return String(h?.name || (h?.lines && h.lines[0]?.desc) || '').trim(); },
@@ -3827,6 +3956,7 @@ const app = createApp({
       if (b && b[0] === 'm' && !a) { const g = this.guessKgPer(name, item) || this.guessKgPer('', item); if (g) return { x: g.kg / b[1], how: `ประมาณ 1 ${src} หนัก ${g.kg} กก. (${g.why})${chk}` }; }
       if (a && a[0] === 'm' && !b) { const g = this.guessKgPer(item?.name || '', item) || this.guessKgPer(name, null); if (g) return { x: a[1] / g.kg, how: `ประมาณ 1 ${tgt} หนัก ${g.kg} กก. (${g.why})${chk}` }; }
       if (b && b[0] === 'a' && !a) { const g = this.guessAreaPer(name) || this.guessAreaPer(item?.name || ''); if (g) return { x: g.a / b[1], how: `ประมาณ 1 ${src} = ${g.a} ตร.ม. (${g.why})${chk}` }; }
+      if (a && a[0] === 'a' && !b && item && this.m2Area(item) > 0) { const s = this.m2Area(item); return { x: a[1] / s, how: `1 ${tgt} = ${this.fQ(item.sw)}×${this.fQ(item.sh)} ม. = ${this.fX(s)} ตร.ม. (ขนาดต่อชุดของรายการนี้)` }; }
       if (a && a[0] === 'a' && !b) { const g = this.guessAreaPer(item?.name || '') || this.guessAreaPer(name); if (g) return { x: a[1] / g.a, how: `ประมาณ 1 ${tgt} = ${g.a} ตร.ม. (${g.why})${chk}` }; }
       if (!!a !== !!b) { const c = a ? tgt : src, m = a || b; return { x: null, how: `กรอกว่า 1 ${c} ${({ m: 'หนักกี่', l: 'ยาวกี่', a: 'มีพื้นที่กี่', v: 'มีปริมาตรกี่' })[m[0]]} ${m[0] === 'm' ? 'กก.' : (a ? src : tgt)}` }; }
       return { x: null, how: `หน่วยต่างชนิดกัน — กรอกว่า 1 ${src || '(หน่วยต้นทาง)'} เท่ากับกี่ ${tgt || '(หน่วยใน BOQ)'}` };
@@ -3836,11 +3966,21 @@ const app = createApp({
     // prices: [{kind:'mat'|'lab'|'line', v}] ; done(convertedPrices, note, unit)
     withUnitCheck(o, done) {
       const t = this.refModal.target, tgt = this.targetUnit(t), src = o.unit || '';
+      const src0 = { unit: src, p: Object.fromEntries((o.prices || []).map(p => [p.kind, N(p.v)])) }, done0 = done;
+      done = (...a) => { this._ucSrc = src0; try { return done0(...a); } finally { this._ucSrc = null; } };
       if (!src || !tgt || this.sameUnit(src, tgt)) { done(o.prices, '', tgt || src, 1); return; }
+      const ui = unitInfo(src), a2 = t && t.m2 ? this.m2Area(t) : 0;
+      if (a2 > 0 && ui && ui[0] === 'a' && this.isCountUnit(tgt)) {   // รายการคิดต่อ ตร.ม. อยู่แล้ว: แปลงตามขนาดต่อชุดอัตโนมัติ
+        const x = ui[1] / a2, out = o.prices.map(p => ({ ...p, v: r2(N(p.v) / x) }));
+        done(out, 'แปลงหน่วย: ' + o.prices.map((p, k) => `${this.fNum(p.v)} บาท/${src} × ${this.fX(a2 / ui[1])} = ${this.fNum(out[k].v)} บาท/${tgt}`).join(', ') + ` (1 ${tgt} = ${this.fQ(t.sw)}×${this.fQ(t.sh)} ม. = ${this.fX(a2)} ตร.ม.)`, tgt, x);
+        return;
+      }
       const sg = this.suggestConv(src, tgt, o.name, t);
       this._ucDone = done;
       Object.assign(this.uc, { show: true, mode: 'apply', srcUnit: src, tgtUnit: tgt, x: sg.x != null ? Number(sg.x.toPrecision(10)) : null, how: sg.how, prices: o.prices.map(p => ({ ...p })), name: o.name || '', from: o.from || '', item: t });
-      this.ucSetMode();
+      const wh = ui && ui[0] === 'a' && t && 'matPrice' in t && this.isCountUnit(tgt) ? (this.m2Area(t) > 0 ? [N(t.sw), N(t.sh)] : this.guessWH(t.name) || this.guessWH(o.name)) : null;
+      Object.assign(this.uc, { wh: !!(ui && ui[0] === 'a' && t && 'matPrice' in t && this.isCountUnit(tgt)), sw: wh ? wh[0] : null, sh: wh ? wh[1] : null, keepM2: true });
+      this.ucSetMode(); if (this.uc.wh && N(this.uc.sw) > 0 && N(this.uc.sh) > 0) this.ucFromWH();
     },
     ucRecalc() { const sg = this.suggestConv(this.uc.srcUnit, this.uc.tgtUnit, this.uc.name, this.uc.mode === 'apply' ? this.uc.item : null); this.uc.x = sg.x != null ? Number(sg.x.toPrecision(10)) : null; this.uc.how = sg.how; this.ucSetMode(); },
     // count unit (ท่อน/เส้น/แผ่น…) ↔ measured unit: ask "1 ท่อน = Y กก." instead of "1 กก. = X ท่อน"
@@ -3852,6 +3992,7 @@ const app = createApp({
       u.yUnit = m[0] === 'm' ? 'กก.' : (a ? u.srcUnit : u.tgtUnit); u.fy = unitInfo(u.yUnit)[1]; u.fm = m[1];
       const x = N(u.x); u.y = x > 0 ? Number(((u.srcCnt ? x : 1 / x) * u.fm / u.fy).toPrecision(7)) : null;
     },
+    ucFromWH() { const u = this.uc, a = Math.round(N(u.sw) * N(u.sh) * 10000) / 10000; if (a > 0 && u.inv) { u.y = Number((a * unitInfo('ตร.ม.')[1] / u.fy).toPrecision(7)); this.ucFromY(); } },
     ucFromY() { const u = this.uc, y = N(u.y); if (!(y > 0)) { u.x = null; return; } const per = y * u.fy / u.fm; u.x = u.srcCnt ? per : 1 / per; },
     ucRate() { const u = this.uc; return u.inv ? `1 ${u.cnt} = ${this.fX(N(u.y))} ${u.yUnit}` : `1 ${u.srcUnit} = ${this.fX(N(u.x))} ${u.tgtUnit}`; },
     ucConvert(v) { const x = N(this.uc.x); return x > 0 ? r2(N(v) / x) : null; },
@@ -3860,6 +4001,10 @@ const app = createApp({
       if (!convert) { cb(u.prices, `หมายเหตุ: ใช้ราคาตามหน่วยต้นทาง (${u.srcUnit}) โดยไม่แปลงหน่วย`, u.srcUnit, 1, true); return; }
       if (!(N(u.x) > 0)) { this.notify('กรอกอัตราแปลงหน่วยก่อน', 'error'); u.show = true; this._ucDone = cb; return; }
       const out = u.prices.map(p => ({ ...p, v: this.ucConvert(p.v) }));
+      if (u.mode === 'apply' && u.wh && u.keepM2 && u.item && N(u.sw) > 0 && N(u.sh) > 0) {   // จำขนาดต่อชุด + คิดราคาจาก ตร.ม. ต่อเนื่อง
+        const it = u.item; it.sw = N(u.sw); it.sh = N(u.sh); it.m2 = true; if (it.mixId) delete it.mixId;
+        if (it.m2Mat === undefined) it.m2Mat = null; if (it.m2Lab === undefined) it.m2Lab = null;
+      }
       const op = u.inv && !u.srcCnt ? `× ${this.fX(1 / N(u.x))}` : `÷ ${this.fX(N(u.x))}`;
       const note = 'แปลงหน่วย: ' + u.prices.map((p, k) => `${this.fNum(p.v)} บาท/${u.srcUnit} ${op} = ${this.fNum(out[k].v)} บาท/${u.tgtUnit}`).join(', ') + ` (${this.ucRate()})`;
       cb(out, note, u.tgtUnit, N(u.x));
@@ -3868,7 +4013,9 @@ const app = createApp({
     openUnitTool() { this._ucDone = null; Object.assign(this.uc, { show: true, mode: 'tool', srcUnit: 'ตัน', tgtUnit: 'กก.', name: '', item: null, value: 1, qty: 1, prices: [] }); this.ucRecalc(); },
     ucSwap() { const u = this.uc; [u.srcUnit, u.tgtUnit] = [u.tgtUnit, u.srcUnit]; u.x = N(u.x) > 0 ? Number((1 / u.x).toPrecision(10)) : null; this.ucSetMode(); },
     putPrices(t, list) {
-      list.forEach(p => { if (p.kind === 'mat' && 'matPrice' in t) t.matPrice = p.v; else if (p.kind === 'lab' && 'labPrice' in t) { t.labPrice = p.v; t.labMode = null; }
+      const a2 = t && t.m2 ? this.m2Area(t) : 0;
+      list.forEach(p => { if (a2 > 0 && (p.kind === 'mat' || p.kind === 'lab')) { const r = Math.round(N(p.v) / a2 * 10000) / 10000; if (p.kind === 'mat') t.m2Mat = r; else { t.m2Lab = r; t.labMode = null; } this.syncM2(); return; }
+        if (p.kind === 'mat' && 'matPrice' in t) t.matPrice = p.v; else if (p.kind === 'lab' && 'labPrice' in t) { t.labPrice = p.v; t.labMode = null; }
         else if (p.kind === 'line' && t.lines) { if (!t.lines.length) t.lines.push({ desc: '', qty: 1, unit: '', rate: 0 }); t.lines[0].rate = p.v; } });
     },
     needUnit(ref) {
@@ -3936,6 +4083,8 @@ const app = createApp({
       if (u === 'both') { if (k !== 'mat' && k !== 'lab') return null; const v = k === 'mat' ? r.pm : r.pl; return N(v) > 0 ? N(v) : null; }
       if (u !== k) return null;
       const p = Number(r.price); if (!(p > 0) || !isFinite(p)) return null;
+      const ui = unitInfo(r.unit), a2 = h.m2 ? this.m2Area(h) : 0;
+      if (a2 > 0 && ui && ui[0] === 'a') return r2(p / ui[1] * a2);
       return N(r.ux) > 0 ? r2(p / N(r.ux)) : p;
     },
     refAgg(h) {
@@ -4124,6 +4273,7 @@ const app = createApp({
           const RR = this.rndRule(g.key, i);
           if (RR && L !== '0') { L = this.rndX(L, RR); notes.push(`${this.rndLabel(RR)} (ก่อนปัด ${this.fQ(this.qtyBase(g.key, i))})`); }
           if (RR && t === 'tie') tieRule[r] = RR;
+          if (i.m2 && this.m2Area(i) > 0) notes.push(this.m2Note(i));
           if (this.dedOn(g.key, i) && this.dedExpr(i)) notes.push(`หักช่องเปิด ${this.fQ(this.dedArea(i))} ตร.ม./ชุด: ${this.dedNote(i)}`);
           if (this.project.groupBy === 'custom' && this.grpIds[i.grp]) notes.push(`หมวด ปร.1: ${this.grpIds[i.grp].name}`);
           if (this.hasLinks(i)) notes.push('วัดจาก PDF: ' + Object.entries(i.mlinks).map(([k, ids]) => `${k}=${ids.map(id => this.m.items.find(x => x.id === id)?.label).filter(Boolean).join('+')}`).join(', '));
