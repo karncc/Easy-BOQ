@@ -685,25 +685,68 @@ input.calc-err{border-color:#dc2626!important;box-shadow:0 0 0 2px rgba(220,38,3
               <textarea v-model="sp.reason" rows="2" class="table-input" placeholder="อธิบายเหตุผลความจำเป็นที่ต้องมีค่าใช้จ่ายนี้..."></textarea>
             </div>
             <label class="field-label">2. รายละเอียดการคำนวณ</label>
-            <div class="overflow-x-auto">
-              <table class="w-full text-sm min-w-[640px]">
-                <thead><tr class="bg-slate-100 text-xs text-slate-600"><th class="p-1.5 text-left">รายการ</th><th class="p-1.5 w-24">จำนวน</th><th class="p-1.5 w-24">หน่วย</th><th class="p-1.5 w-32">อัตรา (บาท)</th><th class="p-1.5 w-32 text-right">จำนวนเงิน</th><th class="w-8"></th></tr></thead>
-                <tbody>
-                  <tr v-for="(ln, li) in sp.lines" :key="li">
-                    <td class="p-0.5"><input v-model="ln.desc" class="table-input" placeholder="เช่น ค่าเช่ารถขุด PC200"></td>
-                    <td class="p-0.5"><input type="text" inputmode="decimal" autocomplete="off" v-model.number="ln.qty" v-calc="[ln, 'qty']" class="table-input text-center"></td>
-                    <td class="p-0.5"><input v-model="ln.unit" class="table-input text-center" placeholder="เดือน"></td>
-                    <td class="p-0.5"><input type="text" inputmode="decimal" autocomplete="off" v-model.number="ln.rate" v-calc="[ln, 'rate']" class="table-input text-right"></td>
-                    <td class="p-1 text-right">{{ fNum(r2(N(ln.qty)*N(ln.rate))) }}</td>
-                    <td class="text-center"><button @click="sp.lines.splice(li,1)" class="text-slate-300 hover:text-red-500"><i class="fas fa-times"></i></button></td>
-                  </tr>
-                </tbody>
-              </table>
+            <div class="grid sm:grid-cols-[1fr_130px] gap-2">
+              <div><div class="text-[11px] text-slate-500 mb-0.5">รายละเอียดใต้ชื่อรายการ (คอลัมน์ "รายการค่าใช้จ่าย" — 1 บรรทัดต่อแถว)</div>
+                <textarea v-model="sp.detail" rows="3" class="table-input text-sm" placeholder="เช่น ใช้รถรับ-ส่ง คนงาน ไป-กลับ (เช้า/เย็น) รวม 12 เดือน&#10;ใช้รถยนต์ 2 คัน"></textarea></div>
+              <div><div class="text-[11px] text-slate-500 mb-0.5">จำนวน</div><input v-model="sp.qtyText" class="table-input text-center" placeholder="1 งาน"></div>
             </div>
+            <div class="text-[11px] text-slate-500 -mb-1">วิธีคิดราคา (breakdown) — อัตรา × ปริมาณ × ตัวคูณ (เช่น จำนวนคัน) · แต่ละบรรทัดมีราคาอ้างอิงของตัวเอง</div>
+            <div class="space-y-2">
+              <div v-for="(ln, li) in sp.lines" :key="ln.id || li" :data-row-id="ln.id" class="rounded-lg border border-purple-200 bg-purple-50/40 p-2">
+                <div class="flex flex-wrap items-center gap-1.5">
+                  <span class="w-8 text-center text-xs font-bold text-purple-700">{{ si+1 }}.{{ li+1 }}</span>
+                  <input v-model="ln.desc" class="table-input flex-1 min-w-[180px]" placeholder="เช่น ค่าเช่ารถขุด PC200 / ค่าน้ำมันเชื้อเพลิง">
+                  <span class="text-xs text-slate-500">อัตรา</span>
+                  <input type="text" inputmode="decimal" autocomplete="off" v-model.number="ln.rate" v-calc="[ln, 'rate']" class="table-input !w-28 text-right font-semibold" :class="ln.priceMode ? 'bg-amber-50' : ''" :title="ln.priceMode ? 'ใช้ราคา' + (ln.priceMode==='min'?'ต่ำสุด':'เฉลี่ย') + 'จากแหล่งอ้างอิง' : ''">
+                  <span class="text-xs text-slate-500">บาท /</span>
+                  <input v-model="ln.unit" list="uc-units" class="table-input !w-20 text-center" placeholder="เดือน">
+                  <span class="flex items-center gap-2 px-1">
+                    <button @click="openLib(ln)" class="hover:text-amber-600 text-slate-400" title="เลือกราคาจากบัญชีราคา (กรมบัญชีกลาง / สพฐ. / สนค. รายจังหวัด)"><i class="fas fa-book-open"></i></button>
+                    <button @click="openRefModal(ln)" class="relative hover:text-blue-600" :class="(ln.refs||[]).length?'text-blue-600':'text-slate-400'" title="ราคาอ้างอิง / ภาพหน้าจอ / ลิงก์ร้านค้า">
+                      <i class="fas" :class="refsHaveImage(ln)?'fa-camera':'fa-link'"></i>
+                      <span v-if="(ln.refs||[]).length" class="absolute -top-2 -right-2.5 bg-blue-600 text-white text-[9px] font-bold px-1 rounded-full min-w-[14px]">{{ ln.refs.length }}</span>
+                      <span v-if="ln.priceMode" class="absolute -bottom-2.5 left-1/2 -translate-x-1/2 text-[8px] leading-none font-bold text-amber-700 whitespace-nowrap">{{ ln.priceMode==='min' ? 'ต่ำสุด' : 'เฉลี่ย' }}</span>
+                    </button>
+                  </span>
+                  <button @click="sp.lines.splice(li,1)" class="text-slate-300 hover:text-red-500 px-1" title="ลบบรรทัด"><i class="fas fa-times"></i></button>
+                </div>
+                <div class="flex flex-wrap items-center gap-1.5 mt-1.5 pl-9 text-sm">
+                  <span class="text-xs text-slate-500">ปริมาณ</span>
+                  <input type="text" inputmode="decimal" autocomplete="off" v-model.number="ln.qty" v-calc="[ln, 'qty']" class="table-input !w-20 text-center">
+                  <span class="text-xs text-slate-600">{{ ln.unit || 'หน่วย' }}</span>
+                  <template v-for="(x, xi) in (ln.xs || [])" :key="xi">
+                    <span class="text-slate-400 font-bold">×</span>
+                    <input type="text" inputmode="decimal" autocomplete="off" v-model.number="x.v" v-calc="[x, 'v']" class="table-input !w-16 text-center">
+                    <input v-model="x.u" class="table-input !w-20 text-center text-xs" placeholder="คัน">
+                    <button @click="ln.xs.splice(xi,1)" class="text-slate-300 hover:text-red-500 text-xs" title="ลบตัวคูณ"><i class="fas fa-times"></i></button>
+                  </template>
+                  <button @click="(ln.xs || (ln.xs = [])).push({ v: 1, u: '' })" class="text-[11px] px-2 py-0.5 rounded border border-dashed border-purple-300 text-purple-700 hover:bg-purple-50" title="เพิ่มตัวคูณ เช่น จำนวนคัน, จำนวนวัน, ไป-กลับ 2 เที่ยว">+ ตัวคูณ</button>
+                  <div class="flex-1"></div>
+                  <span class="font-bold text-purple-800 whitespace-nowrap">= {{ fNum(lnAmt(ln)) }} บาท</span>
+                </div>
+                <div class="pl-9 mt-1.5 grid md:grid-cols-[1fr_260px] gap-2 items-start">
+                  <div class="text-[12px] leading-5 text-slate-600 bg-white/70 rounded border border-dashed border-purple-200 px-2 py-1"><div v-for="(t, ti) in lnBreak(ln)" :key="ti">{{ t }}</div></div>
+                  <textarea v-model="ln.note" rows="1" class="table-input text-xs" placeholder="หมายเหตุเพิ่ม (แสดงต่อท้าย) เช่น ขึ้นอยู่กับระยะทาง"></textarea>
+                </div>
+              </div>
+            </div>
+            <div class="flex flex-wrap items-center gap-1.5">
+              <button @click="addSpLine(sp)" class="text-xs px-3 py-1 rounded border border-dashed border-purple-400 text-purple-700 bg-purple-50">+ เพิ่มบรรทัด</button>
+              <span class="text-[11px] text-slate-500 ml-1">แบบสำเร็จ:</span>
+              <button v-for="p in SP_PRESETS" :key="p.label" @click="addSpLine(sp, p.line)" class="text-[11px] px-2 py-0.5 rounded-full border border-slate-300 hover:bg-purple-50 hover:border-purple-300" :title="p.tip">{{ p.label }}</button>
+            </div>
+            <details class="text-xs"><summary class="cursor-pointer text-slate-500 hover:text-purple-700"><i class="fas fa-eye mr-1"></i>ตัวอย่างในแบบ ปร.3 พร้อมคำนวณ</summary>
+              <table class="w-full mt-1 border border-slate-300 text-[12px]">
+                <thead><tr class="bg-slate-50"><th class="p-1 w-8 border-r">ที่</th><th class="p-1 border-r">รายการค่าใช้จ่าย</th><th class="p-1 w-20 border-r">จำนวน</th><th class="p-1">หมายเหตุ</th></tr></thead>
+                <tbody><tr v-for="(x, xi) in spRows(sp)" :key="xi" class="border-t border-dotted border-slate-200"><td class="p-1 text-center border-r">{{ xi===0 ? si+1 : '' }}</td><td class="p-1 border-r" :class="xi===0 ? 'font-semibold' : ''">{{ x.b }}</td><td class="p-1 text-center border-r">{{ x.c }}</td><td class="p-1">{{ x.d }}</td></tr>
+                  <tr class="border-t border-slate-300"><td></td><td class="p-1 text-right">รวมค่าใช้จ่าย</td><td class="p-1 text-right">{{ fNum(specialCalc(sp).base) }}</td><td></td></tr>
+                  <tr><td></td><td class="p-1 text-right">ค่าภาษีมูลค่าเพิ่ม</td><td class="p-1 text-right">{{ fNum(specialCalc(sp).vat) }}</td><td></td></tr>
+                  <tr class="font-bold"><td></td><td class="p-1 text-right">ค่าใช้จ่ายรวมภาษีมูลค่าเพิ่ม</td><td class="p-1 text-right">{{ fNum(specialCalc(sp).total) }}</td><td></td></tr></tbody>
+              </table>
+            </details>
             <div class="flex flex-wrap items-center gap-3">
-              <button @click="sp.lines.push({desc:'',qty:1,unit:'',rate:0})" class="text-xs px-3 py-1 rounded border border-dashed border-purple-400 text-purple-700 bg-purple-50">+ เพิ่มบรรทัด</button>
-              <label class="text-xs flex items-center gap-1"><input type="checkbox" v-model="sp.vatIncluded"> ราคาข้างต้นรวม VAT แล้ว</label>
-              <button @click="openRefModal(sp)" class="text-xs flex items-center gap-1" :class="sp.refs.length?'text-blue-600':'text-slate-500'"><i class="fas fa-link"></i> ราคาอ้างอิง ({{ sp.refs.length }})</button>
+              <label class="text-xs flex items-center gap-1"><input type="checkbox" v-model="sp.vatIncluded"> ราคาข้างต้นรวม VAT แล้ว (ระบบถอด VAT ออกก่อน)</label>
+              <button v-if="sp.refs.length" @click="openRefModal(sp)" class="text-xs flex items-center gap-1 text-blue-600" title="แหล่งอ้างอิงระดับรายการ (เวอร์ชันเก่า) — แนะนำให้ใส่ที่แต่ละบรรทัด"><i class="fas fa-link"></i> อ้างอิงทั้งรายการ ({{ sp.refs.length }})</button>
               <div class="flex-1"></div>
               <div class="text-right text-xs leading-5">
                 <div>รวมค่าใช้จ่าย (ก่อน VAT): <b>{{ fNum(specialCalc(sp).base) }}</b></div>
@@ -1111,13 +1154,12 @@ input.calc-err{border-color:#dc2626!important;box-shadow:0 0 0 2px rgba(220,38,3
           <div class="mt-3 b">2. รายละเอียดการคำนวณ</div>
           <div class="text-right">หน่วย : บาท</div>
           <table class="ft">
-            <thead><tr><th style="width:7%">ที่</th><th>รายการค่าใช้จ่าย</th><th style="width:10%">จำนวน</th><th style="width:11%">หน่วย</th><th style="width:15%">อัตรา</th><th style="width:17%">จำนวนเงิน</th></tr></thead>
+            <thead><tr><th style="width:6%">ที่</th><th style="width:38%">รายการค่าใช้จ่าย</th><th style="width:13%">จำนวน</th><th>หมายเหตุ</th></tr></thead>
             <tbody>
-              <tr v-for="(ln,li) in sp.lines" :key="li"><td class="ctr">{{ li+1 }}</td><td>{{ ln.desc }}</td><td class="num">{{ fQ(N(ln.qty)) }}</td><td class="ctr">{{ ln.unit }}</td><td class="num">{{ fNum(ln.rate) }}</td><td class="num">{{ fNum(r2(N(ln.qty)*N(ln.rate))) }}</td></tr>
-              <tr><td></td><td class="num" colspan="4">รวม{{ sp.vatIncluded ? ' (รวม VAT)' : '' }}</td><td class="num">{{ fNum(specialCalc(sp).sum) }}</td></tr>
-              <tr class="b"><td></td><td class="num" colspan="4">รวมค่าใช้จ่าย</td><td class="num">{{ fNum(specialCalc(sp).base) }}</td></tr>
-              <tr><td></td><td class="num" colspan="4">ค่าภาษีมูลค่าเพิ่ม {{ factor.vat }}%</td><td class="num">{{ fNum(specialCalc(sp).vat) }}</td></tr>
-              <tr class="b"><td></td><td class="num" colspan="4">ค่าใช้จ่ายรวมภาษีมูลค่าเพิ่ม</td><td class="num">{{ fNum(specialCalc(sp).total) }}</td></tr>
+              <tr v-for="(x,xi) in spRows(sp)" :key="xi"><td class="ctr">{{ xi===0 ? i+1 : '' }}</td><td :class="xi===0 ? 'b' : ''">{{ x.b }}</td><td class="ctr">{{ x.c }}</td><td>{{ x.d }}</td></tr>
+              <tr><td></td><td class="num">รวมค่าใช้จ่าย</td><td class="num">{{ fNum(specialCalc(sp).base) }}</td><td></td></tr>
+              <tr><td></td><td class="num">ค่าภาษีมูลค่าเพิ่ม</td><td class="num">{{ fNum(specialCalc(sp).vat) }}</td><td></td></tr>
+              <tr class="b"><td></td><td class="num">ค่าใช้จ่ายรวมภาษีมูลค่าเพิ่ม</td><td class="num">{{ fNum(specialCalc(sp).total) }}</td><td></td></tr>
             </tbody>
           </table>
         </div>
@@ -1310,7 +1352,7 @@ input.calc-err{border-color:#dc2626!important;box-shadow:0 0 0 2px rgba(220,38,3
           <i class="fas fa-tags text-blue-600 text-xl"></i>
           <div class="flex-1 min-w-0">
             <h3 class="font-bold text-lg">ราคาอ้างอิง</h3>
-            <div class="text-xs text-slate-500 truncate">รายการ: <b>{{ refModal.target?.name || '(ยังไม่ระบุชื่อ)' }}</b>
+            <div class="text-xs text-slate-500 truncate">รายการ: <b>{{ holderName(refModal.target) || '(ยังไม่ระบุชื่อ)' }}</b>
               <template v-if="refModal.target && 'matPrice' in refModal.target"> · วัสดุ {{ fNum(refModal.target.matPrice) }} · ค่าแรง {{ fNum(refModal.target.labPrice) }}</template></div>
           </div>
           <span v-if="targetUnit(refModal.target)" class="text-xs px-2 py-1 rounded bg-slate-100 text-slate-600 whitespace-nowrap" title="หน่วยของรายการใน BOQ — ถ้าราคาอ้างอิงเป็นหน่วยอื่น ระบบจะให้ยืนยันการแปลงหน่วยก่อน">หน่วย BOQ: <b>{{ targetUnit(refModal.target) }}</b></span>
@@ -1566,6 +1608,7 @@ input.calc-err{border-color:#dc2626!important;box-shadow:0 0 0 2px rgba(220,38,3
                   <button @click="applyRefPrice(r.price,'mat',r)" class="text-xs px-2 py-1 rounded bg-emerald-600 text-white"><i class="fas fa-arrow-right"></i> ใช้เป็นราคาวัสดุ</button>
                   <button @click="applyRefPrice(r.price,'lab',r)" class="text-xs px-2 py-1 rounded bg-orange-500 text-white"><i class="fas fa-arrow-right"></i> ใช้เป็นค่าแรง</button>
                 </template>
+                <button v-else-if="refModal.target && isSpLine(refModal.target)" @click="applyRefPrice(r.price,'line',r)" class="text-xs px-2 py-1 rounded bg-purple-600 text-white"><i class="fas fa-arrow-right"></i> ใช้เป็นอัตรา</button>
                 <button v-else-if="refModal.target && refModal.target.lines" @click="applyRefPrice(r.price,'line',r)" class="text-xs px-2 py-1 rounded bg-purple-600 text-white">ใช้เป็นอัตราบรรทัดแรก</button>
               </div>
               <div v-if="!String(r.unit||'').trim()" class="text-xs rounded-lg px-2 py-1.5 border" :class="unitWarn===r.id ? 'bg-red-100 border-red-400 text-red-700 font-semibold animate-pulse' : 'bg-red-50 border-red-200 text-red-600'">
@@ -1968,7 +2011,7 @@ const SYS_SECTIONS = (typeof SYS_ROWS === 'undefined' ? [] : SYS_ROWS).map(([f, 
 const STEEL_LIB = Object.fromEntries(SYS_SECTIONS.map(x => [x.name, x]));
 // ชื่อรายการตรงกับตาราง หรือมีชื่อหน้าตัดอยู่ในชื่อ (เลือกชื่อที่ยาวที่สุด)
 const findSteel = name => { const n = String(name || '').trim(); if (STEEL_LIB[n]) return STEEL_LIB[n]; let best = null; SYS_SECTIONS.forEach(x => { if (n.includes(x.name) && (!best || x.name.length > best.name.length)) best = x; }); return best; };
-const APP_VER = 'v2569.12.15-o';
+const APP_VER = 'v2569.12.15-p';
 const CALC = {
   concrete: [{v:'w_l_h',t:'กว้าง×ยาว×สูง'},{v:'area_h',t:'พื้นที่×หนา/สูง'},{v:'direct',t:'ปริมาตรสุทธิ'}],
   formwork: [{v:'link_col',t:'🔗 จากคอนกรีต: เสา/ฐานราก (รอบรูป×สูง)'},{v:'link_beam',t:'🔗 จากคอนกรีต: คาน (ข้าง 2 ด้าน+ท้อง)'},{v:'link_slab',t:'🔗 จากคอนกรีต: ท้องพื้น'},{v:'perim_h',t:'เส้นรอบรูป×สูง'},{v:'w_l',t:'กว้าง×ยาว'},{v:'direct',t:'พื้นที่สุทธิ'}],
@@ -1983,6 +2026,14 @@ const DED_PRESETS = [{ name:'ประตู', w:0.9, h:2.0 }, { name:'ประ
 const DED_CALC = ['w_l', 'perim_h', 'direct'];
 /* การปัดปริมาณรวม: d = จำนวนตำแหน่งทศนิยม (0 = จำนวนเต็ม, -1 = หลักสิบ, -2 = หลักร้อย) */
 const RND_DIGITS = [{ v:2, t:'ทศนิยม 2 ตำแหน่ง', s:'0.01' }, { v:1, t:'ทศนิยม 1 ตำแหน่ง', s:'0.1' }, { v:0, t:'จำนวนเต็ม', s:'1' }, { v:-1, t:'หลักสิบ', s:'10' }, { v:-2, t:'หลักร้อย', s:'100' }];
+const SP_PRESETS = [
+  { label: 'ค่าเช่ารายเดือน', tip: 'อัตรา บาท/เดือน × จำนวนเดือน × จำนวนคัน', line: { desc: 'ค่าเช่า', unit: 'เดือน', qty: 1, xs: [{ v: 1, u: 'คัน' }] } },
+  { label: 'ค่าเช่ารายวัน', tip: 'อัตรา บาท/วัน × จำนวนวัน × จำนวนคัน', line: { desc: 'ค่าเช่า', unit: 'วัน', qty: 1, xs: [{ v: 1, u: 'คัน' }] } },
+  { label: 'ค่าขนส่งรายเที่ยว', tip: 'อัตรา บาท/เที่ยว × จำนวนเที่ยว', line: { desc: 'ค่าขนส่ง', unit: 'เที่ยว', qty: 2, xs: [] } },
+  { label: 'ค่าเสื่อมราคารถ', tip: 'ค่าเสื่อม บาท/เดือน × เดือน × คัน', line: { desc: 'ค่าเสื่อมราคารถยนต์', unit: 'เดือน', qty: 12, xs: [{ v: 1, u: 'คัน' }] } },
+  { label: 'ค่าน้ำมันเชื้อเพลิง', tip: 'บาท/กม. × กม./วัน × วัน × คัน', line: { desc: 'ค่าน้ำมันเชื้อเพลิง', unit: 'กม.', qty: 20, xs: [{ v: 365, u: 'วัน' }, { v: 1, u: 'คัน' }] } },
+  { label: 'ค่าแรงรายวัน', tip: 'ค่าแรง บาท/วัน × วัน × คน', line: { desc: 'ค่าแรง', unit: 'วัน', qty: 1, xs: [{ v: 1, u: 'คน' }] } },
+  { label: 'เหมาจ่าย', tip: 'ราคาเหมา บาท/งาน', line: { desc: 'ราคาเหมา', unit: 'งาน', qty: 1, xs: [] } }];
 const RND_MODES = [{ v:'none', t:'ไม่ปัด' }, { v:'up', t:'ปัดขึ้นเสมอ' }, { v:'round', t:'ปัดตามหลักคณิตศาสตร์' }];
 const GRP_PRESETS = { floor: ['งานชั้นที่ 1', 'งานชั้นที่ 2', 'งานหลังคา'], work: ['งานอาคาร', 'งานรั้ว', 'งานถนนและลาน', 'งานระบบภายนอก'] };
 // หมวดที่ใช้ตรรกะเดียวกับ "งานดิน/งานอื่นๆ"
@@ -2207,7 +2258,7 @@ const app = createApp({
       ],
       toast: { show:false, message:'', type:'success', action:null }, toastTimer: null,
       collapsed: { other:false, concrete:false, formwork:false, rebar:false, steel:false, arch:false, paint:false, elec:false, sanit:false, misc:false, assembly:false }, secPick: { show:false, item:null, fam:'H', q:'', src:'' },
-      search: '', flashId: null, DED_PRESETS, GRP_PRESETS, RND_DIGITS, RND_MODES,
+      search: '', flashId: null, DED_PRESETS, GRP_PRESETS, RND_DIGITS, RND_MODES, SP_PRESETS,
       ded: { show:false, item:null, cat:'', copyFrom:'' }, m2: { show:false, item:null, cat:'' }, org: { sel:[], cat:'', grp:'', q:'', moveTo:'', pct:null, newName:'' },
       busy: { excel:false }, modal: { settings:false },
       mixSel: null, mixFor: null, mixLib: { show:false, q:'', g:'', open:null }, MIX_LIB,
@@ -2309,7 +2360,7 @@ const app = createApp({
         if (c.key === 'assembly') this.assemblyItems.forEach(s => { add(s, s.name); s.subItems.forEach(sub => add(sub, `${s.name} - ${sub.name}`)); });
         else this[c.arr].forEach(i => add(i, i.name));
       });
-      this.specialItems.forEach(sp => add(sp, sp.name));
+      this.specialItems.forEach(sp => { add(sp, sp.name); sp.lines.forEach(l => add(l, `${sp.name} — ${l.desc || ''}`)); });
       (this.mixes || []).forEach((m, mi) => m.comps.forEach(c => add(c, `วัสดุมวลรวม M${mi + 1} ${m.name} — ${c.name}`)));
       return out;
     },
@@ -2613,7 +2664,7 @@ const app = createApp({
       this.paintItems = (p.paintItems || []).map(i => fix(i, { ...base, spec:'ตร.ม.', linkedId:null }));
       ['archItems', 'elecItems', 'sanitItems', 'miscItems'].forEach(k => { this[k] = (p[k] || []).map(i => fix(i, { ...base })); });
       this.assemblyItems = (p.assemblyItems || []).map(s => { const o = fix(s, { name:'', setQty:1, subItems:[] }); o.subItems = (s.subItems || []).map(sub => fix(sub, { name:'', qtyPerSet:1, unit:'', matPrice:0, labPrice:0 })); return o; });
-      this.specialItems = (p.specialItems || []).map(s => { const o = fix(s, { name:'', reason:'', vatIncluded:false, lines:[] }); o.lines = (s.lines || []).map(l => ({ desc:'', qty:1, unit:'', rate:0, ...l })); return o; });
+      this.specialItems = (p.specialItems || []).map(s => { const o = fix(s, { name:'', reason:'', vatIncluded:false, detail:'', qtyText:'1 งาน', lines:[] }); o.lines = (s.lines || []).map(l => { const x = fix(l, { desc:'', qty:1, unit:'', rate:0, xs:[], note:'' }); x.xs = (l.xs || []).map(f => ({ v: f.v, u: f.u || '' })); return x; }); return o; });
       this.mixes = (p.mixes || []).map(m => ({ id: m.id || uid(), name: '', unit: 'ลบ.ม.', note: '', ...m, comps: (m.comps || []).map(c => fix(c, { isComp: true, name: '', qty: 0, unit: '', matPrice: 0, note: '' })) }));
       this.mixSel = this.mixes[0]?.id || null; this.mixFor = null;
       this.factor = { ...b.factor, ...(p.factor || {}) };
@@ -2668,7 +2719,7 @@ const app = createApp({
         if (c.key === 'assembly') this.assemblyItems.forEach((s, si) => { fn(s, `ชุด ${s.name || si + 1}`, 'set', c.key); s.subItems.forEach(sub => fn(sub, `${s.name} - ${sub.name}`, 'sub', c.key)); });
         else this[c.arr].forEach(i => fn(i, `${c.short} ${c.no}.${this.rowSuf[i.id] || ''} ${i.name}`, i.head ? 'head' : 'item', c.key));
       });
-      this.specialItems.forEach(sp => fn(sp, sp.name, 'special', 'special'));
+      this.specialItems.forEach(sp => { fn(sp, sp.name, 'special', 'special'); sp.lines.forEach((l, li) => { if (l.refs) fn(l, `${sp.name} — ${l.desc || 'บรรทัด ' + (li + 1)}`, 'spline', 'special'); }); });
       (this.mixes || []).forEach((m, mi) => m.comps.forEach(c => fn(c, `มวลรวม M${mi + 1} ${m.name} - ${c.name}`, 'comp', 'mix')));
     },
     findHolder(id) { let r = null; this.eachHolder((h, label, kind, cat) => { if (!r && h.id === id) r = { obj: h, label, kind, cat }; }); return r; },
@@ -2854,7 +2905,7 @@ const app = createApp({
     assemblyCost(set) { let mat = 0, lab = 0; set.subItems.forEach(s => { const k = this.subCost(set, s); mat += k.mat; lab += k.lab; }); return { mat: r2(mat), lab: r2(lab), tot: r2(mat + lab) }; },
     specialCalc(sp) {
       const v = N(this.factor.vat) / 100;
-      const sum = r2(sp.lines.reduce((s, l) => s + r2(N(l.qty) * N(l.rate)), 0));
+      const sum = r2(sp.lines.reduce((s, l) => s + this.lnAmt(l), 0));
       const base = sp.vatIncluded ? sum / (1 + v) : sum, vat = base * v;
       return { sum, base: r2(base), vat: r2(vat), total: r2(base + vat) };
     },
@@ -3081,7 +3132,34 @@ const app = createApp({
     addAssemblySet() { const s = { id: uid(), name:'', setQty:1, refs:[], mlinks:{}, subItems:[] }; this.addSubItem(s); this.assemblyItems.push(s); this.collapsed.assembly = false; return s; },
     addSubItem(set) { set.subItems.push({ id: uid(), name:'', qtyPerSet:1, unit:'', matPrice:0, labPrice:0, refs:[], mlinks:{} }); },
     duplicateAssemblySet(idx) { const c = clone(this.assemblyItems[idx]); c.id = uid(); c.subItems.forEach(s => { s.id = uid(); }); this.assemblyItems.splice(idx + 1, 0, c); this.notify('คัดลอกชุดงานสำเร็จ'); },
-    addSpecial() { this.specialItems.push({ id: uid(), name:'', reason:'', vatIncluded:false, refs:[], mlinks:{}, lines:[{ desc:'', qty:1, unit:'งาน', rate:0 }] }); },
+    addSpecial() { this.specialItems.push({ id: uid(), name:'', reason:'', vatIncluded:false, detail:'', qtyText:'1 งาน', refs:[], mlinks:{}, lines:[this.newSpLine()] }); },
+    newSpLine(p) { return { id: uid(), desc:'', qty:1, unit:'งาน', rate:0, xs:[], note:'', refs:[], mlinks:{}, ...(p ? JSON.parse(JSON.stringify(p)) : {}) }; },
+    addSpLine(sp, p) { const l = this.newSpLine(p); sp.lines.push(l); nextTick(() => { const el = document.querySelector(`[data-row-id="${l.id}"] input`); el?.focus(); }); },
+    /* ---- ค่าใช้จ่ายพิเศษ: breakdown ---- */
+    isSpLine(h) { return !!h && 'rate' in h && !h.lines && !('matPrice' in h); },
+    lnAmt(ln) { return r2((ln.xs || []).reduce((a, x) => a * N(x.v), N(ln.rate) * N(ln.qty))); },
+    fT(v) { const n = N(v); return n.toLocaleString('en-US', { minimumFractionDigits: Number.isInteger(r2(n)) ? 0 : 2, maximumFractionDigits: 2 }); },
+    lnBreak(ln) {
+      const out = [], u = String(ln.unit || '').trim(), rm = this.refRemark(ln);
+      out.push(`${String(ln.desc || '').trim() || 'อัตรา'} ${this.fT(ln.rate)} บาท${u ? '/' + u : ''}${rm ? ` (${rm})` : ''}`);
+      const xs = (ln.xs || []).filter(x => x.v !== null && x.v !== '' && x.v !== undefined);
+      const what = [`${this.fT(ln.qty)}${u ? ' ' + u : ''}`, ...xs.map(x => `${this.fT(x.v)}${x.u ? ' ' + x.u : ''}`)].join(' × ');
+      const calc = [this.fT(ln.qty), this.fT(ln.rate), ...xs.map(x => this.fT(x.v))].join(' x ');
+      out.push(`${what} = ${calc} = ${this.fT(this.lnAmt(ln))} บาท`);
+      String(ln.note || '').split('\n').map(s => s.trim()).filter(Boolean).forEach(s => out.push(s));
+      return out;
+    },
+    /* แถวในแบบ ปร.3 พร้อมคำนวณ: B = รายการค่าใช้จ่าย, C = จำนวน, D = หมายเหตุ (วิธีคิด), ln = บรรทัดที่ใส่ยอดเงินของรายการย่อย */
+    spRows(sp) {
+      const b = [sp.name || '', ...String(sp.detail || '').split('\n').map(s => s.trim()).filter(Boolean)], d = [], at = [];
+      sp.lines.forEach(ln => { const t = this.lnBreak(ln); at.push({ ln, i: d.length + 1 }); d.push(...t); });
+      if (sp.lines.length > 1) d.push(`รวมเป็นเงินทั้งสิ้น = ${sp.lines.map(l => this.fT(this.lnAmt(l))).join(' + ')} = ${this.fT(this.specialCalc(sp).sum)} บาท`);
+      if (sp.vatIncluded) d.push('(ราคาข้างต้นรวมภาษีมูลค่าเพิ่มแล้ว)');
+      const n = Math.max(b.length, d.length, 1), rows = [];
+      for (let i = 0; i < n; i++) rows.push({ b: b[i] || '', c: i === 0 ? (sp.qtyText || '1 งาน') : '', d: d[i] || '', ln: null });
+      at.forEach(x => { if (rows[x.i]) rows[x.i].ln = x.ln; });
+      return rows;
+    },
     initSort() {
       document.querySelectorAll('tbody[data-sort]').forEach(el => {
         Sortable.create(el, { handle: '.drag-handle', animation: 150, ghostClass: 'sortable-ghost',
@@ -3397,7 +3475,7 @@ const app = createApp({
     newRef(o) { const s = this._ucSrc; return { id: uid(), url:'', title:'', price:null, unit:'', note:'', capturedAt: new Date().toISOString(), img:null, imgW:0, imgH:0, candidates:[], method:'manual', ...(s && s.unit ? { srcP: JSON.parse(JSON.stringify(s)) } : {}), ...o }; },
     openRefModal(h, tab) { if (!h.refs) h.refs = []; this.refCopy.show = false; Object.assign(this.refModal, { show: true, target: h, url: '', status: '', statusErr: false, busy: false, tab: tab || 'link', blocked: null }); if (tab) this.openLibTab(tab); },
     /* ---------- คัดลอกแหล่งอ้างอิงจากรายการอื่น ---------- */
-    holderName(h) { return String(h?.name || (h?.lines && h.lines[0]?.desc) || '').trim(); },
+    holderName(h) { return String(h?.name || h?.desc || (h?.lines && h.lines[0]?.desc) || '').trim(); },
     nameSim(a, b) {
       const g = x => { const s = String(x || '').toLowerCase().replace(/[\s\-–—()\[\],.:/]+/g, ''); const m = new Map(); for (let i = 0; i < s.length - 1; i++) { const k = s.substr(i, 2); m.set(k, (m.get(k) || 0) + 1); } return [m, Math.max(0, s.length - 1)]; };
       const [A, na] = g(a), [B, nb] = g(b); if (!na || !nb) return 0; let o = 0; A.forEach((v, k) => { o += Math.min(v, B.get(k) || 0); }); return 2 * o / (na + nb);
@@ -3434,6 +3512,7 @@ const app = createApp({
       if (this.refCopy.withPrice && sameU && n + dup > 0) {
         if (src.priceMode) { t.priceMode = src.priceMode; this.syncRefPrice(t); priced = ` และใช้ราคา${src.priceMode === 'min' ? 'ต่ำสุด' : 'เฉลี่ย'}`; }
         else if ('matPrice' in t && 'matPrice' in src) { if (!t.mixId) t.matPrice = src.matPrice; if ('labPrice' in t && 'labPrice' in src) { t.labPrice = src.labPrice; t.labMode = src.labMode || null; t.labPct = src.labPct; } priced = ` และราคา (วัสดุ ${this.fNum(src.matPrice)}${'labPrice' in t && 'labPrice' in src ? ' · ค่าแรง ' + this.fNum(src.labPrice) : ''})`; }
+        else if (this.isSpLine(t) && this.isSpLine(src)) { this.putPrices(t, [{ kind: 'line', v: N(src.rate) }]); priced = ' และอัตรา'; }
         else if (t.lines && src.lines && src.lines[0]) { this.putPrices(t, [{ kind: 'line', v: N(src.lines[0].rate) }]); priced = ' และอัตรา'; }
       } else if (t.priceMode) this.syncRefPrice(t);
       this.refCopy.show = false;
@@ -4007,6 +4086,7 @@ const app = createApp({
     targetUnit(t) {
       if (!t) return '';
       if (t.isComp) return t.unit || '';
+      if (this.isSpLine(t)) return t.unit || '';
       if (t.lines) return t.lines[0]?.unit || '';
       if ('qtyPerSet' in t) return t.unit || '';
       if ('setQty' in t) return 'ชุด';
@@ -4098,7 +4178,8 @@ const app = createApp({
       const a2 = t && t.m2 ? this.m2Area(t) : 0;
       list.forEach(p => { if (a2 > 0 && (p.kind === 'mat' || p.kind === 'lab')) { const r = Math.round(N(p.v) / a2 * 10000) / 10000; if (p.kind === 'mat') t.m2Mat = r; else { t.m2Lab = r; t.labMode = null; } this.syncM2(); return; }
         if (p.kind === 'mat' && 'matPrice' in t) t.matPrice = p.v; else if (p.kind === 'lab' && 'labPrice' in t) { t.labPrice = p.v; t.labMode = null; }
-        else if (p.kind === 'line' && t.lines) { if (!t.lines.length) t.lines.push({ desc: '', qty: 1, unit: '', rate: 0 }); t.lines[0].rate = p.v; } });
+        else if (p.kind === 'line' && this.isSpLine(t)) t.rate = p.v;
+        else if (p.kind === 'line' && t.lines) { if (!t.lines.length) t.lines.push(this.newSpLine()); t.lines[0].rate = p.v; } });
     },
     needUnit(ref) {
       this.unitWarn = ref.id; this.notify('ใส่หน่วยของราคาก่อน (ราคานี้ ต่อ อะไร เช่น ต่อ ตัน, ต่อ เส้น, ต่อ ถุง)', 'error');
@@ -4157,8 +4238,8 @@ const app = createApp({
       return MIX_LIB.rows.filter(x => (this.mixLib.g === '' || String(x[1]) === String(this.mixLib.g)) && toks.every(t => (x[0] + ' ' + x[2] + ' ' + x[5].map(c => c[0]).join(' ')).toLowerCase().includes(t)));
     },
     /* ---------- เลือกราคาจากหลายแหล่ง: เลือกเอง / ต่ำสุด / เฉลี่ย ---------- */
-    refKinds(h) { return !h ? [] : h.isComp ? ['mat'] : ('matPrice' in h ? ['mat', 'lab'] : (h.lines ? ['line'] : [])); },
-    refUse(h, r) { return r.use || ('matPrice' in h ? 'mat' : (h.lines ? 'line' : 'none')); },
+    refKinds(h) { return !h ? [] : h.isComp ? ['mat'] : ('matPrice' in h ? ['mat', 'lab'] : (h.lines || this.isSpLine(h) ? ['line'] : [])); },
+    refUse(h, r) { return r.use || ('matPrice' in h ? 'mat' : (h.lines || this.isSpLine(h) ? 'line' : 'none')); },
     refUnitOk(h, r) { const tu = this.targetUnit(h); return !r.unit || !tu || this.sameUnit(r.unit, tu) || N(r.ux) > 0 || r.okUnit === tu; },
     refVal(h, r, k) {
       const u = this.refUse(h, r);
@@ -4596,45 +4677,50 @@ const app = createApp({
       const P1K_TOTAL = `${q('ปร.1ก')}!G${kTot}`;
 
       /* ------------------- ปร.3พคำนวณ ------------------- */
-      formSetup(S3C, false, [9, 56, 12, 10, 16, 18], 0.75);
+      formSetup(S3C, false, [8, 50, 21, 62, 3, 16], 0.75);
       const c3 = (addr, v, o = {}) => put(S3C, addr, v, { size: 16, ...o });
-      const e3c = (rr, t, b) => { for (let c = 1; c <= 6; c++) edge(S3C, rr, c, `tt${t}${b}`); };
+      const e3c = (rr, t, b, lt) => { for (let c = 1; c <= 4; c++) edge(S3C, rr, c, `t${c === 4 ? 't' : '_'}${t}${b}`); };
       r = 1; const spRows = [];
       const sps = this.specialItems.length ? this.specialItems : [];
+      S3C.getColumn(6).font = { name: FONT, size: 11, color: { argb: 'FF94A3B8' } };
       sps.forEach((sp, si) => {
-        const k = this.specialCalc(sp);
-        c3(`F${r}`, `หน้าที่  ${si + 1}/${sps.length}`, { al: 'right' }); r++;
-        S3C.mergeCells(`A${r}:F${r}`); c3(`A${r}`, 'แบบแสดงการคำนวณและเหตุผลความจำเป็น', { bold: true, al: 'center' }); r++;
-        S3C.mergeCells(`A${r}:F${r}`); c3(`A${r}`, 'สำหรับค่าใช้จ่ายพิเศษตามข้อกำหนดฯ', { size: 16, bold: true, al: 'center' }); r += 2;
+        const k = this.specialCalc(sp), rows = this.spRows(sp);
+        c3(`D${r}`, `หน้าที่  ${si + 1}/${sps.length}`, { al: 'right' }); r++;
+        S3C.mergeCells(`A${r}:D${r}`); c3(`A${r}`, 'แบบแสดงการคำนวณและเหตุผลความจำเป็น', { bold: true, al: 'center' }); r++;
+        S3C.mergeCells(`A${r}:D${r}`); c3(`A${r}`, 'สำหรับค่าใช้จ่ายพิเศษตามข้อกำหนดฯ', { bold: true, al: 'center' }); r += 2;
         const nameRow = r;
-        c3(`A${r}`, `รายการ       ${sp.name}`, { bold: true }); r++;
+        c3(`A${r}`, `รายการ       ${sp.name}  ${sp.qtyText || '1 งาน'}`, { bold: true }); r++;
         c3(`A${r}`, tx(['ชื่อโครงการ  ', { k:'name' }])); r++;
         c3(`A${r}`, tx(['สถานที่ก่อสร้าง   ', { k:'loc' }, '        แบบเลขที่ ', { k:'dwg' }])); r++;
         c3(`A${r}`, tx(['หน่วยงานเจ้าของโครงการ   ', { k:'owner' }])); r++;
-        c3(`A${r}`, tx(['คำนวณราคากลางโดย  ', { k:'est' }, '     เมื่อวันที่   ', ...DATE_TX])); r += 2;
-        c3(`A${r}`, '             1. เหตุผลและความจำเป็นที่ต้องมีค่าใช้จ่ายพิเศษตามข้อกำหนด', { bold: true }); r++;
-        S3C.mergeCells(`A${r}:F${r}`); c3(`A${r}`, '            ' + (sp.reason || '-'), { wrap: true, va: 'top' });
-        const lines = Math.max(1, (sp.reason || '').split('\n').reduce((s, ln) => s + Math.ceil((ln.length + 12) / 95), 0)); S3C.getRow(r).height = 21 * lines + 4; r += 2;
+        c3(`A${r}`, tx(['คำนวณราคากลางโดย  ', { k:'est' }, '     เมื่อวันที่   ', ...DATE_TX])); r++;
+        c3(`A${r}`, '             1. เหตุผลและความจำเป็นที่ต้องมีค่าใช้จ่ายพิเศษตามข้อกำหนดฯ รายการนี้', { bold: true }); r++;
+        S3C.mergeCells(`A${r}:D${r}`); c3(`A${r}`, '                  ' + (sp.reason || '-'), { wrap: true, va: 'top' });
+        const nl = Math.max(1, (sp.reason || '').split('\n').reduce((s, ln) => s + Math.ceil((ln.length + 18) / 110), 0)); S3C.getRow(r).height = 22 * nl + 4; r += 2;
         c3(`A${r}`, '             2. รายละเอียดการคำนวณ', { bold: true }); r++;
-        c3(`F${r}`, 'หน่วย : บาท', { al: 'right' }); r++;
-        ['ที่', 'รายการค่าใช้จ่าย', 'จำนวน', 'หน่วย', 'อัตรา', 'จำนวนเงิน'].forEach((h, c) => c3(`${col(c + 1)}${r}`, h, { bold: true, al: 'center' })); e3c(r, 'D', 'D'); r++;
-        const ls = r;
-        sp.lines.forEach((ln, li) => {
-          c3(`A${r}`, li + 1, { al: 'center' }); c3(`B${r}`, ln.desc, { wrap: true }); c3(`C${r}`, N(ln.qty), { fmt: '#,##0.##', al: 'right' });
-          c3(`D${r}`, ln.unit, { al: 'center' }); c3(`E${r}`, N(ln.rate), { fmt: ACC }); c3(`F${r}`, fx(`ROUND(C${r}*E${r},2)`, r2(N(ln.qty) * N(ln.rate))), { fmt: ACC });
-          e3c(r, 'h', 'h'); r++;
+        c3(`D${r}`, 'หน่วย : บาท', { al: 'right' }); r++;
+        ['ที่', 'รายการค่าใช้จ่าย', 'จำนวน', 'หมายเหตุ'].forEach((h, c) => c3(`${col(c + 1)}${r}`, h, { bold: true, al: 'center' })); e3c(r, 'D', 'D', true); S3C.getRow(r).height = 25.5;
+        c3(`F${r}`, 'คำนวณ (ไม่พิมพ์)', { size: 10, al: 'center', color: 'FF94A3B8' }); r++;
+        const amtCells = [];
+        rows.forEach((x, i) => {
+          if (i === 0) c3(`A${r}`, si + 1, { al: 'center', va: 'top' });
+          c3(`B${r}`, x.b, { bold: i === 0, wrap: true, va: 'top' }); if (x.c) c3(`C${r}`, x.c, { al: 'center', va: 'top' });
+          c3(`D${r}`, x.d, { wrap: true, va: 'top' });
+          if (x.ln) { const ln = x.ln, f = [N(ln.rate), N(ln.qty), ...(ln.xs || []).map(z => N(z.v))].join('*'); c3(`F${r}`, fx(`ROUND(${f},2)`, this.lnAmt(ln)), { size: 11, fmt: ACC, color: 'FF94A3B8' }); amtCells.push(`F${r}`); }
+          e3c(r, 'h', 'h', true);
+          const vis = t => String(t).replace(/[\u0E31\u0E34-\u0E3A\u0E47-\u0E4E]/g, '').length, h = Math.max(Math.ceil(vis(x.b) / (i === 0 ? 34 : 42)), Math.ceil(vis(x.d) / 50), 1); S3C.getRow(r).height = 22 * h + 2; r++;
         });
-        if (!sp.lines.length) { e3c(r, 'h', 'h'); r++; }
-        const le = r - 1;
-        const v = `(1+${q('FactorF')}!$C$7/100)`;
-        c3(`B${r}`, `รวม${sp.vatIncluded ? ' (ราคารวมภาษีมูลค่าเพิ่มแล้ว)' : ''}`, { al: 'right' }); c3(`F${r}`, fx(`SUM(F${ls}:F${le})`, k.sum), { fmt: ACC }); e3c(r, 'D', 't'); const sumR = r; r++;
-        c3(`B${r}`, 'รวมค่าใช้จ่าย', { bold: true, al: 'right' }); c3(`F${r}`, fx(sp.vatIncluded ? `F${sumR}/${v}` : `F${sumR}`, k.base), { fmt: ACC, bold: true }); e3c(r, 't', 't'); const baseR = r; r++;
-        c3(`B${r}`, 'ค่าภาษีมูลค่าเพิ่ม', { al: 'right' }); c3(`F${r}`, fx(`F${baseR}*${q('FactorF')}!$C$7/100`, k.vat), { fmt: ACC }); e3c(r, 't', 't'); const vatR = r; r++;
-        c3(`B${r}`, 'ค่าใช้จ่ายรวมภาษีมูลค่าเพิ่ม', { bold: true, al: 'right' }); c3(`F${r}`, fx(`ROUND(F${baseR}+F${vatR},2)`, k.total), { fmt: ACC, bold: true }); e3c(r, 'D', 'D');
+        for (let p = rows.length; p < 9; p++) { e3c(r, 'h', 'h', true); S3C.getRow(r).height = 22; r++; }
+        for (let c = 1; c <= 4; c++) { const cell = S3C.getCell(r - 1, c); cell.border = { ...cell.border, bottom: { style: 'thin' } }; }
+        const v = `(1+${q('FactorF')}!$C$7/100)`, sumF = amtCells.length ? `SUM(${amtCells.join(',')})` : '0';
+        c3(`B${r}`, 'รวมค่าใช้จ่าย', { al: 'right' }); c3(`C${r}`, fx(sp.vatIncluded ? `ROUND(${sumF}/${v},2)` : sumF, k.base), { fmt: ACC }); edge(S3C, r, 3, 'ttDD'); const baseR = r; S3C.getRow(r).height = 25.5; r++;
+        c3(`B${r}`, 'ค่าภาษีมูลค่าเพิ่ม', { al: 'right' }); c3(`C${r}`, fx(`ROUND(C${baseR}*${q('FactorF')}!$C$7/100,2)`, k.vat), { fmt: ACC }); edge(S3C, r, 3, 'ttDD'); const vatR = r; S3C.getRow(r).height = 25.5; r++;
+        c3(`B${r}`, 'ค่าใช้จ่ายรวมภาษีมูลค่าเพิ่ม', { bold: true, al: 'right' }); c3(`C${r}`, fx(`ROUND(C${baseR}+C${vatR},2)`, k.total), { fmt: ACC, bold: true }); edge(S3C, r, 3, 'ttDD'); S3C.getRow(r).height = 25.5;
         spRows.push({ sp, nameRow, totalRow: r, total: k.total });
         S3C.getRow(r).addPageBreak(); r += 2;
       });
       if (!sps.length) { c3('A1', 'ไม่มีค่าใช้จ่ายพิเศษตามข้อกำหนด'); }
+      S3C.pageSetup.printArea = `A$1:D$${Math.max(1, r)}`;
 
       /* ------------------- ปร.3 ------------------- */
       formSetup(S3, false, [9, 61.8, 12, 10, 20.7, 16], 0.75);
@@ -4650,8 +4736,9 @@ const app = createApp({
       e3(9, 'D', 'D'); S3.getRow(9).height = 25.5; e3(10, '_', '_'); S3.getRow(10).height = 24.75;
       r = 11;
       spRows.forEach((x, k) => {
-        s3(`A${r}`, k + 1, { al: 'center', va: 'top' }); s3(`B${r}`, x.sp.name, { wrap: true, va: 'top' }); s3(`C${r}`, 1, { fmt: NUM2, al: 'center', va: 'top' }); s3(`D${r}`, 'งาน', { al: 'center', va: 'top' });
-        s3(`E${r}`, fx(`${q('ปร.3พคำนวณ')}!F${x.totalRow}`, x.total), { fmt: ACC, va: 'top' }); s3(`F${r}`, `(รวม VAT ${vatPct}%)`, { size: 12, va: 'top' });
+        const qm = String(x.sp.qtyText || '1 งาน').trim().match(/^([0-9.,]+)\s*(.*)$/);
+        s3(`A${r}`, k + 1, { al: 'center', va: 'top' }); s3(`B${r}`, x.sp.name, { wrap: true, va: 'top' }); s3(`C${r}`, qm ? N(qm[1].replace(/,/g, '')) : 1, { fmt: NUM2, al: 'center', va: 'top' }); s3(`D${r}`, qm ? (qm[2] || 'งาน') : (x.sp.qtyText || 'งาน'), { al: 'center', va: 'top' });
+        s3(`E${r}`, fx(`${q('ปร.3พคำนวณ')}!C${x.totalRow}`, x.total), { fmt: ACC, va: 'top' }); s3(`F${r}`, `(รวม VAT ${vatPct}%)`, { size: 12, va: 'top' });
         e3(r, 'h', 'h'); S3.getRow(r).height = Math.max(24, 24 * Math.ceil(String(x.sp.name || '').length / 60)); r++;
       });
       if (!spRows.length) { s3(`B${r}`, '- ไม่มี -', { al: 'center' }); e3(r, 'h', 'h'); r++; }
