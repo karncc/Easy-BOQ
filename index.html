@@ -30,6 +30,7 @@
   .drag-handle{cursor:grab;color:#94a3b8}.drag-handle:hover{color:#3b82f6}
   .sortable-ghost{opacity:.4;background:#e2e8f0}
   .formula{font-size:9.5px;color:#64748b;font-weight:400;line-height:1.1;margin-top:2px;white-space:nowrap}
+  .rnd-sel{display:block;margin:2px auto 0;max-width:100%;font-size:10px;font-weight:400;background:transparent;border:1px dashed transparent;border-radius:4px;padding:0 2px;cursor:pointer;text-align:center}.rnd-sel:hover{border-color:#fdba74;background:#fff7ed}
   .flash{animation:flash 1.6s ease}
   @keyframes flash{0%,40%{background:#fef9c3}100%{background:transparent}}
   .tab-btn{padding:.55rem .9rem;border-radius:.6rem;font-weight:600;color:#475569;display:flex;align-items:center;gap:.45rem;white-space:nowrap;transition:all .15s}
@@ -289,8 +290,13 @@ input.calc-err{border-color:#dc2626!important;box-shadow:0 0 0 2px rgba(220,38,3
                   </div>
                 </td>
                 <td class="text-center font-bold px-1" :class="[cat.text, cat.bg]">
-                  {{ fQ(qtyOf(cat.key,item), cat.key==='steel' && item.priceUnit==='piece') }} <span class="text-[10px] font-normal text-slate-500">{{ unitOf(cat.key,item) }}</span>
+                  {{ fQ(qtyOf(cat.key,item), qtyInt(cat.key,item)) }} <span class="text-[10px] font-normal text-slate-500">{{ unitOf(cat.key,item) }}</span>
                   <div class="formula" :title="formulaText(cat.key,item)">{{ formulaText(cat.key,item) }}</div>
+                  <select :value="item.rnd || ''" @change="item.rnd = $event.target.value" class="rnd-sel" :class="item.rnd ? 'text-orange-700 font-semibold' : (rndRule(cat.key,item) ? 'text-orange-600' : 'text-slate-400')"
+                    :title="rndRule(cat.key,item) ? rndLabel(rndRule(cat.key,item))+' — ก่อนปัด '+fQ(qtyBase(cat.key,item)) : 'ไม่ปัดปริมาณ (เลือกเพื่อปัดเฉพาะรายการนี้)'">
+                    <option v-for="o in rndOptions()" :key="o.v" :value="o.v">{{ o.v==='' ? (rndRule(cat.key,{}) ? '≈ '+rndLabel(rndRule(cat.key,{}))+' (ตามโครงการ)' : '≈ ไม่ปัด (ตามโครงการ)') : '≈ '+o.t }}</option>
+                  </select>
+                  <div v-if="rndRule(cat.key,item) && qtyBase(cat.key,item)!==qtyOf(cat.key,item)" class="text-[10px] font-normal text-orange-600">ก่อนปัด {{ fQ(qtyBase(cat.key,item)) }}</div>
                 </td>
                 <td><input type="text" inputmode="decimal" autocomplete="off" v-model.number="item.matPrice" v-calc="[item, 'matPrice']" :readonly="!!item.mixId" class="table-input text-right text-emerald-700" :class="{linked: item.mixId}" :title="item.mixId ? 'ค่าวัสดุจากตารางวัสดุมวลรวม '+mixCodeOf(item.mixId)+' (แก้ที่แท็บวัสดุมวลรวม)' : ''">
                   <div v-if="item.mixId" class="text-[9px] text-teal-700 text-right leading-none mt-0.5 cursor-pointer" @click="openMixFor(item)">มวลรวม {{ mixCodeOf(item.mixId) }}</div></td>
@@ -348,7 +354,8 @@ input.calc-err{border-color:#dc2626!important;box-shadow:0 0 0 2px rgba(220,38,3
                   <td class="pl-8"><input v-model="sub.name" class="table-input" placeholder="ไอเทมย่อย"></td>
                   <td><input v-model="sub.unit" class="table-input text-center text-xs" placeholder="หน่วย"></td>
                   <td><input type="text" inputmode="decimal" autocomplete="off" v-model.number="sub.qtyPerSet" v-calc="[sub, 'qtyPerSet']" class="table-input text-center" :class="{linked:isLinked(sub,'qtyPerSet')}" :title="linkTitle(sub,'qtyPerSet')" @input="unlink(sub,'qtyPerSet')"></td>
-                  <td class="text-center text-slate-400 text-xs">× {{ N(set.setQty) }} ชุด = {{ fQ(r2(N(set.setQty)*N(sub.qtyPerSet))) }}</td>
+                  <td class="text-center text-slate-400 text-xs">× {{ N(set.setQty) }} ชุด = <b :class="rndRule('assembly',sub) ? 'text-orange-700' : ''">{{ fQ(subCost(set,sub).q, qtyInt('assembly',sub)) }}</b>
+                    <select :value="sub.rnd || ''" @change="sub.rnd = $event.target.value" class="rnd-sel" :title="rndRule('assembly',sub) ? rndLabel(rndRule('assembly',sub))+' — ก่อนปัด '+fQ(r2(N(set.setQty)*N(sub.qtyPerSet))) : 'ไม่ปัด'"><option v-for="o in rndOptions()" :key="o.v" :value="o.v">{{ o.v==='' ? '≈ ตามโครงการ' : '≈ '+o.t }}</option></select></td>
                   <td><input type="text" inputmode="decimal" autocomplete="off" v-model.number="sub.matPrice" v-calc="[sub, 'matPrice']" :readonly="!!sub.mixId" class="table-input text-right text-emerald-700" :class="{linked: sub.mixId}"><div v-if="sub.mixId" class="text-[9px] text-teal-700 text-right leading-none mt-0.5 cursor-pointer" @click="openMixFor(sub)">มวลรวม {{ mixCodeOf(sub.mixId) }}</div></td>
                   <td><input type="text" inputmode="decimal" autocomplete="off" v-model.number="sub.labPrice" v-calc="[sub, 'labPrice']" :readonly="sub.labMode==='pct'" class="table-input text-right text-orange-600" :class="{linked: sub.labMode==='pct'}" :title="sub.labMode==='pct' ? 'ค่าแรง = ราคาวัสดุ × '+N(sub.labPct)+'% (คำนวณอัตโนมัติ)' : ''">
                   <div class="flex items-center justify-end gap-0.5 mt-0.5 text-[9.5px] leading-none whitespace-nowrap">
@@ -705,6 +712,21 @@ input.calc-err{border-color:#dc2626!important;box-shadow:0 0 0 2px rgba(220,38,3
           <input type="radio" value="custom" v-model="project.groupBy" class="mt-1"><span><b>หมวดที่กำหนดเอง</b><br><span class="text-xs text-slate-500">เช่น งานชั้นที่ 1 / งานชั้นที่ 2 / งานรั้ว</span></span></label>
         <label class="flex items-center gap-2 text-sm mb-1" :class="{'opacity-50': project.groupBy!=='custom'}"><input type="checkbox" v-model="project.grpSub" :disabled="project.groupBy!=='custom'"> แยกหัวข้อย่อยตามประเภทงานในแต่ละหมวด</label>
         <div class="text-[11px] text-slate-500 ml-6 mb-3">เช่น 1. งานชั้นที่ 1 → 1.1 งานคอนกรีต, 1.2 งานสถาปัตยกรรม</div>
+        <div class="mb-4 p-3 rounded-lg border border-orange-200 bg-orange-50/40">
+          <div class="font-semibold text-sm mb-1"><i class="fas fa-arrow-up-1-9 text-orange-600 mr-1"></i>ปัดปริมาณรวม</div>
+          <div class="flex flex-wrap items-center gap-2 text-sm">
+            <select v-model="project.qtyRnd.mode" class="border rounded px-2 py-1"><option v-for="m in RND_MODES" :key="m.v" :value="m.v">{{ m.t }}</option></select>
+            <span :class="{'opacity-40': project.qtyRnd.mode==='none'}">ละเอียดถึง</span>
+            <select v-model.number="project.qtyRnd.d" :disabled="project.qtyRnd.mode==='none'" class="border rounded px-2 py-1"><option v-for="d in RND_DIGITS" :key="d.v" :value="d.v">{{ d.t }} ({{ d.s }})</option></select>
+          </div>
+          <div class="text-[11px] text-slate-500 mt-1">เช่น 12.34 → ปัดขึ้นจำนวนเต็ม = 13 · ปัดปกติจำนวนเต็ม = 12 · ปัดขึ้นหลักสิบ = 20 — ปัดที่ปริมาณรวมของแต่ละรายการ (หลังคิดเผื่อและหักช่องเปิด) และส่งออก Excel เป็นสูตร ROUNDUP/ROUND</div>
+          <div class="mt-2 text-[12px]" :class="{'opacity-40 pointer-events-none': project.qtyRnd.mode==='none'}">
+            <span class="text-slate-600 mr-1">ใช้กับหมวด:</span>
+            <label class="inline-flex items-center gap-1 mr-2"><input type="checkbox" :checked="!project.qtyRnd.cats.length" @change="project.qtyRnd.cats = []"> ทุกหมวด</label>
+            <label v-for="c in cats" :key="c.key" class="inline-flex items-center gap-1 mr-2"><input type="checkbox" :checked="project.qtyRnd.cats.includes(c.key)" @change="toggleRndCat(c.key)"> {{ c.short }}</label>
+          </div>
+          <div class="text-[11px] text-slate-500 mt-1">ปรับเฉพาะรายการได้ที่ช่อง "≈" ใต้ปริมาณรวมในแท็บ BOQ (เช่น ให้รายการนี้ไม่ปัด หรือปัดคนละแบบ)</div>
+        </div>
         <label class="flex items-center gap-2 text-sm font-semibold"><input type="checkbox" v-model="project.merge"> รวมวัสดุชนิดเดียวกันเป็นรายการเดียว</label>
         <div class="text-[11px] text-slate-500 ml-6">รวมเมื่อ ชื่อ (หรือ "ชื่อในแบบฟอร์ม") หน่วย ราคาวัสดุ และค่าแรงตรงกัน — ภายในหมวดเดียวกัน</div>
         <div v-if="project.merge && mergeConflicts.length" class="mt-3 p-2 rounded-lg bg-amber-50 border border-amber-200 text-[12px] text-amber-900">
@@ -777,7 +799,7 @@ input.calc-err{border-color:#dc2626!important;box-shadow:0 0 0 2px rgba(220,38,3
               <td class="text-center text-xs" :class="x.c.text">{{ x.no }}</td>
               <td><div class="truncate max-w-[300px]" :title="x.item.name"><i v-if="x.set" class="fas fa-cubes text-pink-500 mr-1"></i>{{ x.item.name || '(ไม่มีชื่อ)' }}</div><div class="text-[10px] text-slate-400">{{ x.c.short }}<span v-if="!x.set && x.item.labMode==='pct'" class="text-orange-600"> · ค่าแรง {{ x.item.labPct }}%</span><span v-if="!x.set && dedOn(x.cat,x.item)" class="text-amber-700"> · หักช่องเปิด {{ fQ(dedArea(x.item)) }} ตร.ม.</span></div></td>
               <td><input v-if="!x.set" v-model="x.item.mergeAs" class="table-input text-xs" :placeholder="descOf(x.cat,x.item) || 'ใช้ชื่อเดิม'"></td>
-              <td class="text-right text-xs whitespace-nowrap">{{ x.set ? fQ(x.item.setQty)+' ชุด' : fQ(qtyOf(x.cat,x.item), x.cat==='steel' && x.item.priceUnit==='piece')+' '+unitOf(x.cat,x.item) }}</td>
+              <td class="text-right text-xs whitespace-nowrap">{{ x.set ? fQ(x.item.setQty)+' ชุด' : fQ(qtyOf(x.cat,x.item), qtyInt(x.cat,x.item))+' '+unitOf(x.cat,x.item) }}</td>
               <td class="text-right text-xs">{{ fNum(x.set ? assemblyCost(x.item).tot : itemCost(x.cat,x.item).tot) }}</td>
               <td><select :value="grpIds[x.item.grp] ? x.item.grp : ''" @change="x.item.grp = $event.target.value || null" class="table-input text-xs" :class="grpIds[x.item.grp] ? 'bg-sky-50 text-sky-800' : 'text-slate-400'">
                 <option value="">— ไม่ระบุ —</option><option v-for="w in project.workGroups" :key="w.id" :value="w.id">{{ w.name }}</option></select></td>
@@ -1189,7 +1211,7 @@ input.calc-err{border-color:#dc2626!important;box-shadow:0 0 0 2px rgba(220,38,3
           <div class="mt-3 grid sm:grid-cols-3 gap-2 text-sm">
             <div class="p-2 rounded bg-slate-50">พื้นที่เต็ม<br><b>{{ fQ(ded.item.calcType==='direct' ? N(ded.item.p1) : N(ded.item.p1)*N(ded.item.p2)) }}</b> ตร.ม./ชุด</div>
             <div class="p-2 rounded bg-amber-50 text-amber-900">หักช่องเปิด<br><b>−{{ fQ(dedArea(ded.item)) }}</b> ตร.ม./ชุด</div>
-            <div class="p-2 rounded bg-emerald-50 text-emerald-900">ปริมาณสุทธิ (รวมจำนวน+เผื่อ)<br><b>{{ fQ(qtyOf(ded.cat, ded.item)) }}</b> {{ unitOf(ded.cat, ded.item) }}</div>
+            <div class="p-2 rounded bg-emerald-50 text-emerald-900">ปริมาณสุทธิ (รวมจำนวน+เผื่อ)<br><b>{{ fQ(qtyOf(ded.cat, ded.item), qtyInt(ded.cat, ded.item)) }}</b> {{ unitOf(ded.cat, ded.item) }}</div>
           </div>
           <div v-if="dedSources().length" class="mt-3 flex items-center gap-2 text-sm">
             <span class="text-slate-500 shrink-0">คัดลอกช่องเปิดจาก</span>
@@ -1861,7 +1883,7 @@ const SYS_SECTIONS = (typeof SYS_ROWS === 'undefined' ? [] : SYS_ROWS).map(([f, 
 const STEEL_LIB = Object.fromEntries(SYS_SECTIONS.map(x => [x.name, x]));
 // ชื่อรายการตรงกับตาราง หรือมีชื่อหน้าตัดอยู่ในชื่อ (เลือกชื่อที่ยาวที่สุด)
 const findSteel = name => { const n = String(name || '').trim(); if (STEEL_LIB[n]) return STEEL_LIB[n]; let best = null; SYS_SECTIONS.forEach(x => { if (n.includes(x.name) && (!best || x.name.length > best.name.length)) best = x; }); return best; };
-const APP_VER = 'v2569.12.15-h';
+const APP_VER = 'v2569.12.15-i';
 const CALC = {
   concrete: [{v:'w_l_h',t:'กว้าง×ยาว×สูง'},{v:'area_h',t:'พื้นที่×หนา/สูง'},{v:'direct',t:'ปริมาตรสุทธิ'}],
   formwork: [{v:'link_col',t:'🔗 จากคอนกรีต: เสา/ฐานราก (รอบรูป×สูง)'},{v:'link_beam',t:'🔗 จากคอนกรีต: คาน (ข้าง 2 ด้าน+ท้อง)'},{v:'link_slab',t:'🔗 จากคอนกรีต: ท้องพื้น'},{v:'perim_h',t:'เส้นรอบรูป×สูง'},{v:'w_l',t:'กว้าง×ยาว'},{v:'direct',t:'พื้นที่สุทธิ'}],
@@ -1874,6 +1896,9 @@ CALC.arch = CALC.elec = CALC.sanit = CALC.misc = CALC.other;
 // ช่องเปิดที่ใช้บ่อย (กว้าง × สูง ม.) สำหรับหักพื้นที่ผนัง/งานทาสี
 const DED_PRESETS = [{ name:'ประตู', w:0.9, h:2.0 }, { name:'ประตูห้องน้ำ', w:0.7, h:2.0 }, { name:'ประตูบานคู่', w:1.6, h:2.0 }, { name:'หน้าต่าง', w:1.2, h:1.1 }, { name:'หน้าต่างบานเล็ก', w:0.6, h:0.6 }, { name:'ช่องแสง', w:0.6, h:0.4 }, { name:'ช่องเปิด', w:1.0, h:1.0 }];
 const DED_CALC = ['w_l', 'perim_h', 'direct'];
+/* การปัดปริมาณรวม: d = จำนวนตำแหน่งทศนิยม (0 = จำนวนเต็ม, -1 = หลักสิบ, -2 = หลักร้อย) */
+const RND_DIGITS = [{ v:2, t:'ทศนิยม 2 ตำแหน่ง', s:'0.01' }, { v:1, t:'ทศนิยม 1 ตำแหน่ง', s:'0.1' }, { v:0, t:'จำนวนเต็ม', s:'1' }, { v:-1, t:'หลักสิบ', s:'10' }, { v:-2, t:'หลักร้อย', s:'100' }];
+const RND_MODES = [{ v:'none', t:'ไม่ปัด' }, { v:'up', t:'ปัดขึ้นเสมอ' }, { v:'round', t:'ปัดตามหลักคณิตศาสตร์' }];
 const GRP_PRESETS = { floor: ['งานชั้นที่ 1', 'งานชั้นที่ 2', 'งานหลังคา'], work: ['งานอาคาร', 'งานรั้ว', 'งานถนนและลาน', 'งานระบบภายนอก'] };
 // หมวดที่ใช้ตรรกะเดียวกับ "งานดิน/งานอื่นๆ"
 const KIND = { arch:'other', elec:'other', sanit:'other', misc:'other' };
@@ -2037,7 +2062,7 @@ function bahtText(x) {
 function blankState() {
   const today = new Date(); const iso = new Date(today.getTime() - today.getTimezoneOffset() * 60000).toISOString().slice(0, 10);
   return {
-    project: { workGroups:[], groupBy:'cat', grpSub:false, merge:false, name:'', group:'อาคาร', location:'', drawingNo:'', owner:'', date: iso, area:null, formTitle:'งานก่อสร้างอาคาร',
+    project: { workGroups:[], groupBy:'cat', grpSub:false, merge:false, qtyRnd:{ mode:'none', d:0, cats:[] }, name:'', group:'อาคาร', location:'', drawingNo:'', owner:'', date: iso, area:null, formTitle:'งานก่อสร้างอาคาร',
       signers:[{role:'ผู้ประมาณราคา',name:'',title:''},{role:'ผู้ตรวจสอบ',name:'',title:''},{role:'ผู้เห็นชอบ',name:'',title:''}],
       priceSources:['1. สำนักดัชนีเศรษฐกิจการค้า กระทรวงพาณิชย์','2. บัญชีค่าแรงงานก่อสร้าง กรมบัญชีกลาง','3. สืบราคาจากท้องตลาด (ภาพหน้าจอแนบท้าย)'] },
     concreteSpecs: ['180 ksc (Cube)','210 ksc','240 ksc','280 ksc','320 ksc','Lean'],
@@ -2097,7 +2122,7 @@ const app = createApp({
       ],
       toast: { show:false, message:'', type:'success', action:null }, toastTimer: null,
       collapsed: { other:false, concrete:false, formwork:false, rebar:false, steel:false, arch:false, paint:false, elec:false, sanit:false, misc:false, assembly:false }, secPick: { show:false, item:null, fam:'H', q:'', src:'' },
-      search: '', flashId: null, DED_PRESETS, GRP_PRESETS,
+      search: '', flashId: null, DED_PRESETS, GRP_PRESETS, RND_DIGITS, RND_MODES,
       ded: { show:false, item:null, cat:'', copyFrom:'' }, org: { sel:[], cat:'', grp:'', q:'', moveTo:'', pct:null, newName:'' },
       busy: { excel:false }, modal: { settings:false },
       mixSel: null, mixFor: null, mixLib: { show:false, q:'', g:'', open:null }, MIX_LIB,
@@ -2472,6 +2497,7 @@ const app = createApp({
           specialItems: (p.spc || []).map(s => ({ id: s.id, name: s.name, reason: '', vatIncluded: false, refs: s.refs, lines: [{ desc: s.name, qty: N(s.qty), unit: s.unit || 'งาน', rate: N(s.matPrice) + N(s.labPrice) }] })) };
       }
       this.project = { ...b.project, ...(p.project || {}) };
+      this.project.qtyRnd = { ...b.project.qtyRnd, ...(this.project.qtyRnd || {}) }; if (!Array.isArray(this.project.qtyRnd.cats)) this.project.qtyRnd.cats = [];
       if (!Array.isArray(this.project.signers) || this.project.signers.length < 3) this.project.signers = b.project.signers;
       if (!Array.isArray(this.project.priceSources)) this.project.priceSources = b.project.priceSources;
       this.concreteSpecs = p.concreteSpecs || b.concreteSpecs;
@@ -2642,7 +2668,30 @@ const app = createApp({
     },
     rbPcs(i) { if (i.calcType !== 'spacing') return N(i.p2); const sp = N(i.p2); if (sp <= 0) return 0; return ceilS(Math.max(0, N(i.p3) - 2 * N(i.p4)) / sp) + 1; },
     stPcs(i) { if (i.calcType !== 'spacing') return N(i.p3) || 1; const sp = N(i.p3); if (sp <= 0) return 0; return ceilS(N(i.p4) / sp) + 1; },
-    qtyOf(cat, i) {
+    /* กฎการปัดของรายการ: i.rnd = '' (ตามโครงการ) | 'none' | 'up:0' | 'round:-1' ... */
+    rndRule(cat, i) {
+      const o = i && i.rnd;
+      if (o === 'none') return null;
+      if (o) { const [mode, d] = String(o).split(':'); return { mode, d: Number(d) || 0, own: true }; }
+      const R = this.project.qtyRnd;
+      if (!R || R.mode === 'none' || (R.cats.length && !R.cats.includes(cat))) return null;
+      return { mode: R.mode, d: Number(R.d) || 0 };
+    },
+    rndQ(v, R) {
+      if (!R) return v; const p = Math.pow(10, R.d), x = r2(v) * p;
+      return r2((R.mode === 'up' ? Math.ceil(x - 1e-9) : Math.round(x + 1e-9)) / p);
+    },
+    rndX(expr, R) { return R ? `${R.mode === 'up' ? 'ROUNDUP' : 'ROUND'}(${expr},${R.d})` : expr; },
+    rndLabel(R) { if (!R) return 'ไม่ปัด'; const d = RND_DIGITS.find(x => x.v === R.d); return `${R.mode === 'up' ? 'ปัดขึ้น' : 'ปัด'}${d ? d.t : ''}`; },
+    rndOptions() {
+      const out = [{ v:'', t:'ตามโครงการ' }, { v:'none', t:'ไม่ปัด' }];
+      ['up', 'round'].forEach(m => RND_DIGITS.forEach(d => out.push({ v:`${m}:${d.v}`, t:`${m === 'up' ? 'ปัดขึ้น' : 'ปัดปกติ'} ${d.t}` })));
+      return out;
+    },
+    toggleRndCat(k) { const c = this.project.qtyRnd.cats, i = c.indexOf(k); if (i >= 0) c.splice(i, 1); else c.push(k); },
+    qtyInt(cat, i) { const R = this.rndRule(cat, i); return (cat === 'steel' && i.priceUnit === 'piece') || (!!R && R.d <= 0); },
+    qtyOf(cat, i) { return this.rndQ(this.qtyBase(cat, i), this.rndRule(cat, i)); },
+    qtyBase(cat, i) {
       const w = 1 + N(i.wastage) / 100, q = N(i.qty);
       if (cat === 'rebar') return i.calcType === 'tie' ? r2(this.rebarSteelKg(i) / 1000 * N(i.p1) * q * w) : r2(N(i.p1) * this.rbPcs(i) * q * N(this.rebarWeights[i.size]) * w);
       if (cat === 'steel') {
@@ -2700,7 +2749,7 @@ const app = createApp({
       return '';
     },
     itemCost(cat, i) { const q = this.qtyOf(cat, i), mat = r2(q * N(i.matPrice)), lab = r2(q * N(i.labPrice)); return { q, mat, lab, tot: r2(mat + lab) }; },
-    subCost(set, sub) { const q = r2(N(set.setQty) * N(sub.qtyPerSet)), mat = r2(q * N(sub.matPrice)), lab = r2(q * N(sub.labPrice)); return { q, mat, lab, tot: r2(mat + lab) }; },
+    subCost(set, sub) { const q = this.rndQ(r2(N(set.setQty) * N(sub.qtyPerSet)), this.rndRule('assembly', sub)), mat = r2(q * N(sub.matPrice)), lab = r2(q * N(sub.labPrice)); return { q, mat, lab, tot: r2(mat + lab) }; },
     assemblyCost(set) { let mat = 0, lab = 0; set.subItems.forEach(s => { const k = this.subCost(set, s); mat += k.mat; lab += k.lab; }); return { mat: r2(mat), lab: r2(lab), tot: r2(mat + lab) }; },
     specialCalc(sp) {
       const v = N(this.factor.vat) / 100;
@@ -2712,12 +2761,12 @@ const app = createApp({
     refsHaveImage(h) { return (h.refs || []).some(r => r.img); },
 
     itemLine(cat, i, no) { const k = this.itemCost(cat, i);
-      return { no, desc: (i.mergeAs || '').trim() || this.descOf(cat, i), qty:k.q, int: cat === 'steel' && i.priceUnit === 'piece', unit:this.unitOf(cat, i),
+      return { no, desc: (i.mergeAs || '').trim() || this.descOf(cat, i), qty:k.q, int: this.qtyInt(cat, i), unit:this.unitOf(cat, i),
         mp:N(i.matPrice), ma:k.mat, lp:N(i.labPrice), la:k.lab, tot:k.tot, remark:this.refRemark(i), item:i, items:[i], cat }; },
     setLines(s, no) {
       const out = [{ head:true, no, desc:s.name, qty:N(s.setQty), unit:'ชุด', remark:this.refRemark(s), set:s }];
       s.subItems.forEach(sub => { const k = this.subCost(s, sub);
-        out.push({ indent:true, no:'', desc:'- ' + sub.name, qty:k.q, unit:sub.unit, mp:N(sub.matPrice), ma:k.mat, lp:N(sub.labPrice), la:k.lab, tot:k.tot, remark:this.refRemark(sub), sub, set:s }); });
+        out.push({ indent:true, no:'', desc:'- ' + sub.name, qty:k.q, int: this.qtyInt('assembly', sub), unit:sub.unit, mp:N(sub.matPrice), ma:k.mat, lp:N(sub.labPrice), la:k.lab, tot:k.tot, remark:this.refRemark(sub), sub, set:s }); });
       return out;
     },
     normName(t) { return String(t || '').replace(/\s+/g, ' ').trim().toLowerCase(); },
@@ -3973,10 +4022,20 @@ const app = createApp({
       const formSetup = (ws, land, widths, m) => { setup(ws, land, widths); ws.headerFooter = {}; ws.pageSetup.margins = { left: 0.315, right: 0.315, top: m || 0.354, bottom: m || 0.354, header: 0.2, footer: 0.2 }; };
       const dp = this.thaiDateParts(P.date), dateTxt = this.thaiDate(P.date);
       const est = P.signers[0] || {};
+      /* ข้อมูลหัวตาราง: ค่าจริงอยู่ที่ ปร.1 แผ่นที่ 1 เท่านั้น — แผ่นอื่น/ชีตอื่นอ้างอิงด้วยสูตร (แก้ที่หน้าแรกทีเดียว) */
+      const HROWS = [['group', 'กลุ่มงาน/งาน'], ['name', 'ชื่อโครงการ/งานก่อสร้าง'], ['dwg', 'แบบเลขที่'], ['loc', 'สถานที่ก่อสร้าง'], ['owner', 'หน่วยงานเจ้าของโครงการ/งานก่อสร้าง'],
+        ['est', 'คำนวณราคากลางโดย'], ['d', 'เมื่อวันที่ (วัน)'], ['m', 'เดือน'], ['y', 'พ.ศ.']];
+      const HDR = {}; HROWS.forEach(([k], n) => { HDR[k] = `'ปร.1'!$M$${4 + n}`; });
+      const HV = { group:P.group || '', name:P.name || '', dwg:P.drawingNo || '', loc:P.location || '', owner:P.owner || '', est:est.name || '', d:dp.d, m:dp.m, y:dp.y };
+      const qs = t => `"${String(t).replace(/"/g, '""')}"`;
+      /* tx(['ชื่อโครงการ  ', {k:'name'}]) → สูตร ="ชื่อโครงการ  "&'ปร.1'!$A$4 */
+      const tx = parts => fx(parts.map(p => typeof p === 'string' ? qs(p) : HDR[p.k]).join('&') || '""', parts.map(p => typeof p === 'string' ? p : String(HV[p.k] ?? '')).join(''));
+      const DATE_TX = [{ k:'d' }, ' ', { k:'m' }, ' พ.ศ. ', { k:'y' }];
       const signBlock = (ws, r, c1, c2) => {
-        P.signers.forEach(s => {
+        P.signers.forEach((s, si) => {
           ws.mergeCells(r, c1, r, c2); put(ws, `${col(c1)}${r}`, `${s.role} ....................................................`, { al: 'center' }); r++;
-          ws.mergeCells(r, c1, r, c2); put(ws, `${col(c1)}${r}`, `( ${s.name || '                                        '} )`, { al: 'center' }); r++;
+          const blank = '(                                         )', nm = si === 0 ? fx(`IF(${HDR.est}="",${qs(blank)},"( "&${HDR.est}&" )")`, s.name ? `( ${s.name} )` : blank) : `( ${s.name || '                                        '} )`;
+          ws.mergeCells(r, c1, r, c2); put(ws, `${col(c1)}${r}`, nm, { al: 'center' }); r++;
           ws.mergeCells(r, c1, r, c2); put(ws, `${col(c1)}${r}`, s.title || '', { al: 'center' }); r += 2;
         });
         return r;
@@ -3989,7 +4048,7 @@ const app = createApp({
       /* ------------------- ถอดปริมาณ (quantity take-off with live formulas) ------------------- */
       setup(SQ, true, [8, 34, 14, 24, 10, 10, 10, 10, 10, 10, 8, 14, 9, 34], '4:4');
       SQ.mergeCells('A1:N1'); put(SQ, 'A1', 'รายการคำนวณปริมาณงาน (ถอดแบบ)', { size: 18, bold: true, al: 'center' });
-      SQ.mergeCells('A2:N2'); put(SQ, 'A2', `โครงการ: ${P.name}   สถานที่: ${P.location}`, { al: 'center' });
+      SQ.mergeCells('A2:N2'); put(SQ, 'A2', tx(['โครงการ: ', { k:'name' }, '   สถานที่: ', { k:'loc' }]), { al: 'center' });
       ['ลำดับ','รายการ','ขนาด/ชนิด','วิธีคำนวณ','ค่า 1','ค่า 2','ค่า 3','ค่า 4','นน.(กก./ม.)','จำนวน/ชุด','เผื่อ %','ปริมาณรวม','หน่วย','หมายเหตุ / ที่มาของค่า']
         .forEach((h, i) => put(SQ, `${col(i + 1)}4`, h, { bold: true, al: 'center', border: true, fill: 'FFE2E8F0', wrap: true }));
       const SUBHDR = {
@@ -4008,7 +4067,7 @@ const app = createApp({
         const c = CATS.find(x => x.key === g.key);
         put(SQ, `A${r}`, String(g.no), { bold: true, al: 'center' }); SQ.mergeCells(`B${r}:N${r}`); put(SQ, `B${r}`, g.title, { bold: true, color: 'FF1E3A8A' }); boxRow(SQ, r, 1, 14, { bold: true, fill: 'FFF1F5F9' }); r++;
         SUBHDR[kindOf(g.key)].forEach((h, i) => put(SQ, `${col(5 + i)}${r}`, h, { size: 11, italic: true, al: 'center', color: 'FF64748B', wrap: true })); SQ.getRow(r).height = 30; r++;
-        const tieRows = [], rbRows = []; dedCtx = g.key;
+        const tieRows = [], rbRows = [], tieRule = {}; dedCtx = g.key;
         this[c.arr].forEach((i, ii) => {
           const calcLabel = (CALC[g.key].find(o => o.v === i.calcType) || {}).t || '';
           const W = `(1+K${r}/100)`, notes = [];
@@ -4062,16 +4121,19 @@ const app = createApp({
             if (i.priceUnit === 'piece') L = N(i.p1) ? `ROUNDUP(E${r}*${pcs}*J${r}*${W}/H${r},0)` : `ROUNDUP(${pcs}*J${r}*${W},0)`;
             else L = `ROUND(E${r}*I${r}*${pcs}*J${r}*${W},2)`;
           }
+          const RR = this.rndRule(g.key, i);
+          if (RR && L !== '0') { L = this.rndX(L, RR); notes.push(`${this.rndLabel(RR)} (ก่อนปัด ${this.fQ(this.qtyBase(g.key, i))})`); }
+          if (RR && t === 'tie') tieRule[r] = RR;
           if (this.dedOn(g.key, i) && this.dedExpr(i)) notes.push(`หักช่องเปิด ${this.fQ(this.dedArea(i))} ตร.ม./ชุด: ${this.dedNote(i)}`);
           if (this.project.groupBy === 'custom' && this.grpIds[i.grp]) notes.push(`หมวด ปร.1: ${this.grpIds[i.grp].name}`);
           if (this.hasLinks(i)) notes.push('วัดจาก PDF: ' + Object.entries(i.mlinks).map(([k, ids]) => `${k}=${ids.map(id => this.m.items.find(x => x.id === id)?.label).filter(Boolean).join('+')}`).join(', '));
           const vals = [`${g.no}.${ii + 1}`, i.name, i.spec || i.size || '', calcLabel, E, F, G, H, I, N(i.qty), N(i.wastage), fx(L, qv), unit, notes.join(' · ')];
           vals.forEach((v, k) => put(SQ, `${col(k + 1)}${r}`, v, { border: true, al: [0, 12].includes(k) ? 'center' : (k >= 4 && k <= 11 ? 'right' : 'left'), wrap: k === 1 || k === 13, va: 'top',
-            fmt: k === 11 ? (i.priceUnit === 'piece' && g.key === 'steel' ? '#,##0' : '#,##0.00') : undefined, bold: k === 11 }));
+            fmt: k === 11 ? (this.qtyInt(g.key, i) ? '#,##0' : '#,##0.00') : undefined, bold: k === 11 }));
           qRow[i.id] = r; r++;
         });
         tieRows.forEach(tr => { const sum = rbRows.length ? rbRows.map(x => `L${x}`).join('+') : '0';
-          const cell = SQ.getCell(`L${tr}`); cell.value = fx(`ROUND((${sum})/1000*E${tr}*J${tr}*(1+K${tr}/100),2)`, cell.value && cell.value.result); });
+          const cell = SQ.getCell(`L${tr}`); cell.value = fx(this.rndX(`ROUND((${sum})/1000*E${tr}*J${tr}*(1+K${tr}/100),2)`, tieRule[tr]), cell.value && cell.value.result); });
         r++;
       });
 
@@ -4080,7 +4142,7 @@ const app = createApp({
       if (SM) {
         setup(SM, false, [9, 50, 11, 9, 14, 15, 24], '3:4');
         SM.mergeCells('A1:G1'); put(SM, 'A1', 'ตารางคำนวณหาค่าวัสดุมวลรวมต่อหน่วยของงานก่อสร้าง', { size: 18, bold: true, al: 'center' });
-        SM.mergeCells('A2:G2'); put(SM, 'A2', `โครงการ: ${P.name || ''}`, { al: 'center' });
+        SM.mergeCells('A2:G2'); put(SM, 'A2', tx(['โครงการ: ', { k:'name' }]), { al: 'center' });
         [['A3:A4', 'ลำดับที่'], ['B3:B4', 'รายการ'], ['C3:C4', 'จำนวน'], ['D3:D4', 'หน่วย'], ['G3:G4', 'หมายเหตุ']].forEach(([rg, tx]) => { SM.mergeCells(rg); put(SM, rg.split(':')[0], tx, { bold: true, al: 'center' }); });
         put(SM, 'E3', 'ราคา/หน่วย', { bold: true, al: 'center' }); put(SM, 'E4', '(บาท)', { bold: true, al: 'center' }); put(SM, 'F3', 'ราคารวม', { bold: true, al: 'center' }); put(SM, 'F4', '(บาท)', { bold: true, al: 'center' });
         [3, 4].forEach(rr => boxRow(SM, rr, 1, 7, { bold: true, fill: 'FFE2E8F0' }));
@@ -4102,6 +4164,15 @@ const app = createApp({
 
       /* ------------------- ปร.1 (รูปแบบตามแบบฟอร์มตัวอย่าง: เส้นกรอบนอกหนา เส้นแบ่งแถวแบบประ แถวรวมพื้นเทา) ------------------- */
       formSetup(S1, true, [13.3, 93.7, 18, 15.5, 19.2, 17.5, 19.2, 17, 21.8, 17.8]);
+      /* ช่องข้อมูลหัวตาราง: แก้ที่นี่ที่เดียว ทุกแผ่นของ ปร.1 และ ปร.1ก / ปร.3 / ปร.4 / ชีตอื่นเปลี่ยนตาม (อยู่นอกพื้นที่พิมพ์) */
+      [[11, 3], [12, 36], [13, 52]].forEach(([c, w]) => { S1.getColumn(c).width = w; });
+      S1.mergeCells('L1:M1'); put(S1, 'L1', 'ข้อมูลหัวตาราง — แก้ที่นี่ที่เดียว', { size: 16, bold: true, al: 'center', fill: 'FFFDE68A', border: true });
+      S1.mergeCells('L2:M2'); put(S1, 'L2', 'ทุกแผ่นของ ปร.1 และ ปร.1ก ปร.3 ปร.4 ถอดปริมาณ ฯลฯ อ้างอิงช่องสีเหลืองด้านล่าง (ส่วนนี้ไม่ถูกพิมพ์)', { size: 12, italic: true, wrap: true, al: 'center', color: 'FF92400E' });
+      S1.getRow(2).height = 36;
+      put(S1, 'L3', 'หัวข้อ', { size: 14, bold: true, al: 'center', border: true, fill: GRAY }); put(S1, 'M3', 'ข้อมูล', { size: 14, bold: true, al: 'center', border: true, fill: GRAY });
+      HROWS.forEach(([k, label], n) => { const rr = 4 + n, v = HV[k];
+        put(S1, `L${rr}`, label, { size: 14, bold: true, border: true });
+        put(S1, `M${rr}`, v === '' || v == null ? null : v, { size: 14, border: true, fill: 'FFFFF9C4', al: typeof v === 'number' ? 'left' : undefined }); });
       const PG = this.pr1Pages, LH = 24, NC = 10, srcList = P.priceSources.filter(Boolean).concat(this.allRefs.length ? [`ภาพหน้าจอ/ลิงก์ราคาอ้างอิง R1–R${this.allRefs.length} ดูแผ่นงาน "ที่มาราคา"`] : []);
       const ht = (rr, h) => { S1.getRow(rr).height = h; };
       const p1 = (addr, v, o = {}) => put(S1, addr, v, { size: 16, ...o });
@@ -4109,12 +4180,16 @@ const app = createApp({
       const pageHead = (p, r0) => {
         p1(`I${r0}`, 'แบบ ปร.1', { bold: true, al: 'right' }); p1(`J${r0}`, `แผ่นที่ ${p.no}/${p.of}`, { bold: true, al: 'right' });
         S1.mergeCells(r0 + 1, 1, r0 + 1, NC); p1(`A${r0 + 1}`, 'แบบแสดงรายการ ปริมาณงาน และราคา', { bold: true, al: 'center' });
-        const info = (rr, a, b, right) => { put(S1, `A${rr}`, rich([[a, 1], ['      ' + (b || '')]], 16)); if (right) put(S1, `E${rr}`, rich(right, 16)); };
-        info(r0 + 2, 'กลุ่มงาน/งาน', P.group);
-        info(r0 + 3, 'ชื่อโครงการ/งานก่อสร้าง', P.name, [['แบบเลขที่', 1], ['      ' + (P.drawingNo || '')]]);
-        info(r0 + 4, 'สถานที่ก่อสร้าง', P.location);
-        info(r0 + 5, 'หน่วยงานเจ้าของโครงการ/งานก่อสร้าง', P.owner);
-        info(r0 + 6, 'คำนวณราคากลางโดย', est.name, [['เมื่อวันที่', 1], [`      ${dp.d}          `], ['เดือน', 1], [`      ${dp.m}          `], ['พ.ศ.', 1], [`      ${dp.y}`]]);
+        /* ทุกแผ่นอ้างอิงช่อง "ข้อมูลหัวตาราง" (คอลัมน์ L:M ของแผ่นงานนี้ นอกพื้นที่พิมพ์) */
+        const val = (addr, k, o = {}) => { const v = HV[k]; return p1(addr, fx(typeof v === 'number' ? HDR[k] : `""&${HDR[k]}`, v), o); };
+        const info = (rr, label, k) => p1(`A${rr}`, tx([label + '      ', { k }]));
+        info(r0 + 2, 'กลุ่มงาน/งาน', 'group');
+        info(r0 + 3, 'ชื่อโครงการ/งานก่อสร้าง', 'name'); p1(`E${r0 + 3}`, 'แบบเลขที่', { bold: true }); val(`F${r0 + 3}`, 'dwg');
+        info(r0 + 4, 'สถานที่ก่อสร้าง', 'loc');
+        info(r0 + 5, 'หน่วยงานเจ้าของโครงการ/งานก่อสร้าง', 'owner');
+        info(r0 + 6, 'คำนวณราคากลางโดย', 'est');
+        p1(`E${r0 + 6}`, 'เมื่อวันที่', { bold: true }); val(`F${r0 + 6}`, 'd', { al: 'center' }); p1(`G${r0 + 6}`, 'เดือน', { bold: true, al: 'center' });
+        val(`H${r0 + 6}`, 'm', { al: 'center' }); p1(`I${r0 + 6}`, 'พ.ศ.', { bold: true, al: 'center' }); val(`J${r0 + 6}`, 'y', { al: 'left' });
         for (let k = 0; k <= 6; k++) ht(r0 + k, 24);
         p1(`J${r0 + 7}`, 'หน่วย : บาท', { bold: true, al: 'right' }); ht(r0 + 7, 24.75);
         const h = r0 + 8, H = { size: 18, al: 'center', va: 'middle', wrap: true };
@@ -4151,7 +4226,7 @@ const app = createApp({
               setRow = rr;
             } else {
               const its = l.items || (l.item ? [l.item] : []), qs = its.map(it => qRow[it.id]);
-              const qCell = l.sub ? fx(`ROUND(C${setRow}*${N(l.sub.qtyPerSet)},2)`, l.qty) : (its.length && qs.every(Boolean) ? fx(its.length > 1 ? `ROUND(${qs.map(x => `${q('ถอดปริมาณ')}!L${x}`).join('+')},2)` : `${q('ถอดปริมาณ')}!L${qs[0]}`, l.qty) : l.qty);
+              const qCell = l.sub ? fx(this.rndX(`ROUND(C${setRow}*${N(l.sub.qtyPerSet)},2)`, this.rndRule('assembly', l.sub)), l.qty) : (its.length && qs.every(Boolean) ? fx(its.length > 1 ? `ROUND(${qs.map(x => `${q('ถอดปริมาณ')}!L${x}`).join('+')},2)` : `${q('ถอดปริมาณ')}!L${qs[0]}`, l.qty) : l.qty);
               const lh = l.sub || l.item, labCell = lh && lh.labMode === 'pct' ? fx(`ROUND(E${rr}*${N(lh.labPct)}/100,2)`, l.lp) : l.lp;
               p1(`A${rr}`, l.no, { al: 'center', va: 'top' }); p1(`B${rr}`, (l.indent ? '      ' : '') + l.desc, { wrap: true, va: 'top' });
               p1(`C${rr}`, qCell, { fmt: l.int ? '#,##0' : NUM2, al: 'right', va: 'top' }); p1(`D${rr}`, l.unit, { al: 'center', va: 'top' });
@@ -4190,7 +4265,7 @@ const app = createApp({
       p1(`F${totRow}`, fx(sumList('F'), this.directMat), { fmt: ACC, bold: true }); p1(`H${totRow}`, fx(sumList('H'), this.directLab), { fmt: ACC, bold: true });
       p1(`I${totRow}`, fx(sumList('I'), this.directCost), { fmt: NUM2, al: 'right', bold: true });
       const P1_TOTAL = `${q('ปร.1')}!I${totRow}`;
-      S1.pageSetup.printArea = `A1:J${r - 1}`;
+      S1.pageSetup.printArea = `A$1:J$${r - 1}`;   // ExcelJS เติม $ หน้าคอลัมน์ → $A$1:$J$n (LibreOffice ต้องการแบบ absolute ทั้งคู่)
 
       /* ------------------- FactorF ------------------- */
       setup(SF, false, [4, 30, 18, 14, 14, 14, 14, 14]);
@@ -4261,15 +4336,15 @@ const app = createApp({
       const kE = (rr, t, b) => { for (let c = 1; c <= 8; c++) edge(S1K, rr, c, `${[3, 4].includes(c) ? '_' : 't'}${[2, 3].includes(c) ? '_' : 't'}${t}${b}`); S1K.getRow(rr).height = 21.75; };
       k1('H1', 'แบบ ปร.1 (ก)', { bold: true, al: 'right' });
       S1K.mergeCells('A2:H2'); k1('A2', `แบบสรุปราคากลาง${P.formTitle || 'งานก่อสร้างอาคาร'}`, { bold: true, al: 'center' });
-      [['ชื่อโครงการ/งานก่อสร้าง', P.name], ['สถานที่ก่อสร้าง', P.location], ['แบบเลขที่', P.drawingNo], ['หน่วยงานเจ้าของโครงการ/งานก่อสร้าง', P.owner], ['คำนวณราคากลาง เมื่อวันที่', dateTxt]]
-        .forEach(([a, b], k) => put(S1K, `A${3 + k}`, rich([[a, 1], ['      ' + (b || '')]], 14)));
+      [['ชื่อโครงการ/งานก่อสร้าง', 'C', [{ k:'name' }]], ['สถานที่ก่อสร้าง', 'C', [{ k:'loc' }]], ['แบบเลขที่', 'C', [{ k:'dwg' }]], ['หน่วยงานเจ้าของโครงการ/งานก่อสร้าง', 'D', [{ k:'owner' }]], ['คำนวณราคากลาง เมื่อวันที่', 'C', DATE_TX]]
+        .forEach(([a, c, parts], k) => { k1(`A${3 + k}`, a, { bold: true }); k1(`${c}${3 + k}`, tx(parts)); });
       k1('H8', 'หน่วย : บาท', { al: 'center' }); for (let c = 1; c <= 8; c++) edge(S1K, 8, c, '___D');
       S1K.mergeCells('B9:D9');
       ['ลำดับที่', 'รายการ', '', '', 'ค่างานต้นทุน', 'Factor F', 'ค่าก่อสร้าง', 'หมายเหตุ'].forEach((h, k) => { if (h) k1(`${col(k + 1)}9`, h, { bold: true, al: 'center' }); });
       kE(9, 'D', 'D'); fillRow(S1K, 9, 1, 8, GREEN); S1K.getRow(9).height = 23.25;
       k1('B10', 'สรุป', { bold: true, u: true }); kE(10, 't', 't');
       S1K.mergeCells('B11:D11');
-      k1('A11', '1', { bold: true, al: 'center', va: 'top' }); k1('B11', P.name || 'งานก่อสร้าง', { bold: true, wrap: true, va: 'top' });
+      k1('A11', '1', { bold: true, al: 'center', va: 'top' }); k1('B11', fx(`IF(${HDR.name}="","งานก่อสร้าง",""&${HDR.name})`, P.name || 'งานก่อสร้าง'), { bold: true, wrap: true, va: 'top' });
       k1('E11', fx(P1_TOTAL, this.directCost), { fmt: ACC, va: 'top' }); k1('F11', fx(FF_CELL, this.factorF), { fmt: '0.0000', al: 'center', va: 'top' });
       k1('G11', fx('ROUND(E11*F11,2)', this.constructionCost), { fmt: ACC, va: 'top' }); kE(11, 't', 't');
       S1K.getRow(11).height = Math.max(21.75, 21.75 * Math.ceil(String(P.name || '').length / 55));
@@ -4300,10 +4375,10 @@ const app = createApp({
         S3C.mergeCells(`A${r}:F${r}`); c3(`A${r}`, 'สำหรับค่าใช้จ่ายพิเศษตามข้อกำหนดฯ', { size: 16, bold: true, al: 'center' }); r += 2;
         const nameRow = r;
         c3(`A${r}`, `รายการ       ${sp.name}`, { bold: true }); r++;
-        c3(`A${r}`, `ชื่อโครงการ  ${P.name}`); r++;
-        c3(`A${r}`, `สถานที่ก่อสร้าง   ${P.location}        แบบเลขที่ ${P.drawingNo}`); r++;
-        c3(`A${r}`, `หน่วยงานเจ้าของโครงการ   ${P.owner}`); r++;
-        c3(`A${r}`, `คำนวณราคากลางโดย  ${est.name || ''}     เมื่อวันที่   ${dateTxt}`); r += 2;
+        c3(`A${r}`, tx(['ชื่อโครงการ  ', { k:'name' }])); r++;
+        c3(`A${r}`, tx(['สถานที่ก่อสร้าง   ', { k:'loc' }, '        แบบเลขที่ ', { k:'dwg' }])); r++;
+        c3(`A${r}`, tx(['หน่วยงานเจ้าของโครงการ   ', { k:'owner' }])); r++;
+        c3(`A${r}`, tx(['คำนวณราคากลางโดย  ', { k:'est' }, '     เมื่อวันที่   ', ...DATE_TX])); r += 2;
         c3(`A${r}`, '             1. เหตุผลและความจำเป็นที่ต้องมีค่าใช้จ่ายพิเศษตามข้อกำหนด', { bold: true }); r++;
         S3C.mergeCells(`A${r}:F${r}`); c3(`A${r}`, '            ' + (sp.reason || '-'), { wrap: true, va: 'top' });
         const lines = Math.max(1, (sp.reason || '').split('\n').reduce((s, ln) => s + Math.ceil((ln.length + 12) / 95), 0)); S3C.getRow(r).height = 21 * lines + 4; r += 2;
@@ -4335,7 +4410,7 @@ const app = createApp({
       S3.mergeCells('E1:F1'); s3('E1', 'แบบ ปร.3 แผ่นที่ 1/1', { bold: true, al: 'right' });
       S3.mergeCells('A2:F2'); s3('A2', 'แบบแสดงรายการ ปริมาณงาน และราคา', { bold: true, al: 'center' });
       S3.mergeCells('A3:F3'); s3('A3', '(ค่าใช้จ่ายพิเศษตามข้อกำหนดและค่าใช้จ่ายอื่นที่จำเป็นต้องมี)', { bold: true, al: 'center' });
-      [`ชื่อโครงการ  ${P.name}`, `สถานที่ก่อสร้าง   ${P.location}        แบบเลขที่ ${P.drawingNo}`, `หน่วยงานเจ้าของโครงการ   ${P.owner}`, `คำนวณราคากลางโดย  ${est.name || ''}     เมื่อวันที่   ${dateTxt}`]
+      [tx(['ชื่อโครงการ  ', { k:'name' }]), tx(['สถานที่ก่อสร้าง   ', { k:'loc' }, '        แบบเลขที่ ', { k:'dwg' }]), tx(['หน่วยงานเจ้าของโครงการ   ', { k:'owner' }]), tx(['คำนวณราคากลางโดย  ', { k:'est' }, '     เมื่อวันที่   ', ...DATE_TX])]
         .forEach((t, k) => { const rr = 4 + k; S3.mergeCells(`A${rr}:F${rr}`); s3(`A${rr}`, t, { al: 'left' }); for (let c = 1; c <= 6; c++) edge(S3, rr, c, k ? '__hh' : '___h'); S3.getRow(rr).height = 24; });
       S3.mergeCells('A8:F8'); s3('A8', 'หน่วย : บาท', { al: 'right' }); for (let c = 1; c <= 6; c++) edge(S3, 8, c, '___D');
       ['ลำดับที่', 'รายการ', 'จำนวน', 'หน่วย', 'ค่าใช้จ่ายรวม', 'หมายเหตุ'].forEach((h, c) => s3(`${col(c + 1)}9`, h, { bold: true, al: 'center' }));
@@ -4360,13 +4435,13 @@ const app = createApp({
       const e4 = (rr, t, b) => { for (let c = 1; c <= 4; c++) edge(S4, rr, c, `tt${t}${b}`); S4.getRow(rr).height = 21.75; };
       s4('D1', 'แบบ ปร.4 แผ่นที่ 1/1', { al: 'right' });
       S4.mergeCells('A2:D2'); s4('A2', `แบบสรุปราคากลาง${P.formTitle || 'งานก่อสร้างอาคาร'}`, { bold: true, al: 'center' });
-      [`ชื่อโครงการ/งานก่อสร้าง   ${P.name}`, `สถานที่ก่อสร้าง   ${P.location}`, `แบบเลขที่   ${P.drawingNo}`, `หน่วยงานเจ้าของโครงการ/งานก่อสร้าง   ${P.owner}`, `คำนวณราคากลางเมื่อวันที่   ${dp.d}   เดือน   ${dp.m}   พ.ศ.   ${dp.y}`]
+      [tx(['ชื่อโครงการ/งานก่อสร้าง   ', { k:'name' }]), tx(['สถานที่ก่อสร้าง   ', { k:'loc' }]), tx(['แบบเลขที่   ', { k:'dwg' }]), tx(['หน่วยงานเจ้าของโครงการ/งานก่อสร้าง   ', { k:'owner' }]), tx(['คำนวณราคากลางเมื่อวันที่   ', { k:'d' }, '   เดือน   ', { k:'m' }, '   พ.ศ.   ', { k:'y' }])]
         .forEach((t, k) => { s4(`A${3 + k}`, t); for (let c = 1; c <= 4; c++) edge(S4, 3 + k, c, k ? '__tt' : '___t'); S4.getRow(3 + k).height = 21.75; });
       s4('D8', 'หน่วย : บาท', { al: 'right' });
       e4(9, 'D', '_');
       ['ลำดับที่', 'รายการ', 'ค่าก่อสร้าง', 'หมายเหตุ'].forEach((h, c) => s4(`${col(c + 1)}10`, h, { bold: true, al: 'center' })); e4(10, '_', '_');
       e4(11, '_', 'D');
-      s4('A12', 1, { bold: true, al: 'center', va: 'top' }); s4('B12', `ค่าก่อสร้าง ${P.name} (ตามแบบ ปร.1ก)`, { wrap: true, va: 'top' }); s4('C12', fx(P1K_TOTAL, this.constructionCost), { fmt: ACC, va: 'top' }); e4(12, 'D', 'h');
+      s4('A12', 1, { bold: true, al: 'center', va: 'top' }); s4('B12', tx(['ค่าก่อสร้าง ', { k:'name' }, ' (ตามแบบ ปร.1ก)']), { wrap: true, va: 'top' }); s4('C12', fx(P1K_TOTAL, this.constructionCost), { fmt: ACC, va: 'top' }); e4(12, 'D', 'h');
       S4.getRow(12).height = Math.max(21.75, 21.75 * Math.ceil(String(`ค่าก่อสร้าง ${P.name} (ตามแบบ ปร.1ก)`).length / 62));
       s4('A13', 2, { bold: true, al: 'center', va: 'top' }); s4('B13', 'ค่าใช้จ่ายพิเศษตามข้อกำหนดและค่าใช้จ่ายอื่นที่จำเป็น (ตามแบบ ปร.3)', { wrap: true, va: 'top' }); s4('C13', fx(P3_TOTAL, this.specialTotal), { fmt: ACC, va: 'top' }); e4(13, 'h', 'h'); S4.getRow(13).height = 43.5;
       for (let rr = 14; rr <= 20; rr++) e4(rr, 'h', 'h');
@@ -4386,7 +4461,7 @@ const app = createApp({
       /* ------------------- ที่มาราคา ------------------- */
       setup(SR, false, [7, 30, 13, 9, 26, 50]);
       SR.mergeCells('A1:F1'); put(SR, 'A1', 'ที่มาราคา — ลิงก์และภาพหน้าจอ ณ วันเวลาที่บันทึก', { size: 18, bold: true, al: 'center' });
-      SR.mergeCells('A2:F2'); put(SR, 'A2', `โครงการ: ${P.name}`, { al: 'center' });
+      SR.mergeCells('A2:F2'); put(SR, 'A2', tx(['โครงการ: ', { k:'name' }]), { al: 'center' });
       ['อ้างอิง', 'รายการ BOQ', 'ราคา', 'หน่วย', 'วันเวลาที่บันทึก', 'แหล่งที่มา / URL / หมายเหตุ'].forEach((h, c) => put(SR, `${col(c + 1)}4`, h, { bold: true, al: 'center', border: true, fill: 'FFE2E8F0' }));
       r = 5;
       if (!this.allRefs.length) put(SR, 'B5', 'ยังไม่มีราคาอ้างอิง');
