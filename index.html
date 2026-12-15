@@ -110,7 +110,7 @@ input.calc-err{border-color:#dc2626!important;box-shadow:0 0 0 2px rgba(220,38,3
       <div class="w-11 h-11 rounded-xl bg-blue-700 text-white flex items-center justify-center text-xl shrink-0"><i class="fas fa-file-invoice-dollar"></i></div>
       <div class="min-w-0">
         <div class="flex items-center gap-2">
-          <h1 class="text-xl font-bold text-slate-800">Easy BOQ <span class="text-blue-600">Pro</span></h1>
+          <h1 class="text-xl font-bold text-slate-800">Easy BOQ <span class="text-blue-600">Pro</span> <span class="text-[11px] font-semibold text-slate-400 align-middle" title="รุ่นของโปรแกรม — ไฟล์ Excel ที่ส่งออกจะมีเลขรุ่นนี้ที่มุมล่างของแผ่น ปร.4">{{ APP_VER }}</span></h1>
           <span class="text-[11px] px-2 py-0.5 rounded-full" :class="autosaveOk?'bg-emerald-50 text-emerald-700':'bg-amber-50 text-amber-700'">
             <i class="fas" :class="autosaveOk?'fa-cloud':'fa-triangle-exclamation'"></i> {{ autosaveText }}
           </span>
@@ -1858,6 +1858,7 @@ const SYS_SECTIONS = (typeof SYS_ROWS === 'undefined' ? [] : SYS_ROWS).map(([f, 
 const STEEL_LIB = Object.fromEntries(SYS_SECTIONS.map(x => [x.name, x]));
 // ชื่อรายการตรงกับตาราง หรือมีชื่อหน้าตัดอยู่ในชื่อ (เลือกชื่อที่ยาวที่สุด)
 const findSteel = name => { const n = String(name || '').trim(); if (STEEL_LIB[n]) return STEEL_LIB[n]; let best = null; SYS_SECTIONS.forEach(x => { if (n.includes(x.name) && (!best || x.name.length > best.name.length)) best = x; }); return best; };
+const APP_VER = 'v2569.12.15-f';
 const CALC = {
   concrete: [{v:'w_l_h',t:'กว้าง×ยาว×สูง'},{v:'area_h',t:'พื้นที่×หนา/สูง'},{v:'direct',t:'ปริมาตรสุทธิ'}],
   formwork: [{v:'link_col',t:'🔗 จากคอนกรีต: เสา/ฐานราก (รอบรูป×สูง)'},{v:'link_beam',t:'🔗 จากคอนกรีต: คาน (ข้าง 2 ด้าน+ท้อง)'},{v:'link_slab',t:'🔗 จากคอนกรีต: ท้องพื้น'},{v:'perim_h',t:'เส้นรอบรูป×สูง'},{v:'w_l',t:'กว้าง×ยาว'},{v:'direct',t:'พื้นที่สุทธิ'}],
@@ -2080,7 +2081,7 @@ const app = createApp({
       ...s,
       settings: { ...DEFAULT_SETTINGS },
       CALC, MTOOLS, MICON, MUNIT, COUNT_PRESETS, SLOPE_MODES, SNAP_OPTS, SNAP_NAME, SCALE_PRESETS, FORM_LIST, cats: CATS, steelLib: markRaw(STEEL_LIB), SYS_FAM,
-      tab: 'boq',
+      tab: 'boq', APP_VER,
       tabs: [
         { key:'project', label:'ข้อมูลโครงการ', icon:'fa-building' },
         { key:'boq', label:'ถอดปริมาณ BOQ', icon:'fa-table-list', badge: () => this.itemCount },
@@ -3933,7 +3934,7 @@ const app = createApp({
     },
     buildWorkbook() {
       const P = this.project, FONT = 'TH Sarabun New', vatPct = N(this.factor.vat);
-      const wb = new ExcelJS.Workbook(); wb.creator = 'Easy BOQ Pro'; wb.created = new Date();
+      const wb = new ExcelJS.Workbook(); wb.creator = 'Easy BOQ Pro ' + APP_VER; wb.description = 'Easy BOQ Pro ' + APP_VER; wb.created = new Date();
       wb.calcProperties = { fullCalcOnLoad: true };
       const BORDER = { top:{style:'thin'}, left:{style:'thin'}, bottom:{style:'thin'}, right:{style:'thin'} };
       const MONEY = '#,##0.00;[Red]-#,##0.00;"-"';
@@ -3958,6 +3959,13 @@ const app = createApp({
         widths.forEach((w, i) => { ws.getColumn(i + 1).width = w; });
         ws.views = [{ showGridLines: false }];
       };
+      /* รูปแบบเส้น/สี ตามแบบฟอร์มราชการ: ซ้าย ขวา บน ล่าง — t=บาง m=หนา D=คู่ h=ประ _=ไม่มี */
+      const BS = { t: 'thin', m: 'medium', D: 'double', h: 'hair' };
+      const edge = (ws, r, c, spec) => { const [a, b, t, d] = spec.split(''), o = {}; if (BS[a]) o.left = { style: BS[a] }; if (BS[b]) o.right = { style: BS[b] }; if (BS[t]) o.top = { style: BS[t] }; if (BS[d]) o.bottom = { style: BS[d] }; ws.getCell(r, c).border = o; };
+      const ACC = '_-* #,##0.00_-;\\-* #,##0.00_-;_-* "-"??_-;_-@_-', NUM2 = '#,##0.00', GRAY = 'FFD9D9D9', GREEN = 'FFCCFFCC';
+      const rich = (parts, size = 14) => ({ richText: parts.map(([t, b, u]) => ({ text: String(t == null ? '' : t), font: { name: FONT, size, bold: !!b, underline: !!u } })) });
+      const fillRow = (ws, r, c1, c2, argb) => { for (let c = c1; c <= c2; c++) ws.getCell(r, c).fill = { type: 'pattern', pattern: 'solid', fgColor: { argb } }; };
+      const formSetup = (ws, land, widths, m) => { setup(ws, land, widths); ws.headerFooter = {}; ws.pageSetup.margins = { left: 0.315, right: 0.315, top: m || 0.354, bottom: m || 0.354, header: 0.2, footer: 0.2 }; };
       const dp = this.thaiDateParts(P.date), dateTxt = this.thaiDate(P.date);
       const est = P.signers[0] || {};
       const signBlock = (ws, r, c1, c2) => {
@@ -4087,89 +4095,95 @@ const app = createApp({
       }
       const matCell = (h, v) => (h && h.mixId && mixRow[h.mixId]) ? fx(`${q('วัสดุมวลรวม')}!F${mixRow[h.mixId]}`, v) : v;
 
-      /* ------------------- ปร.1 ------------------- */
-      setup(S1, true, [8, 58, 12, 8, 13, 15, 13, 15, 17, 20]); S1.headerFooter = {};
-      const PG = this.pr1Pages, LH = 21, srcList = P.priceSources.filter(Boolean).concat(this.allRefs.length ? [`ภาพหน้าจอ/ลิงก์ราคาอ้างอิง R1–R${this.allRefs.length} ดูแผ่นงาน "ที่มาราคา"`] : []);
+      /* ------------------- ปร.1 (รูปแบบตามแบบฟอร์มตัวอย่าง: เส้นกรอบนอกหนา เส้นแบ่งแถวแบบประ แถวรวมพื้นเทา) ------------------- */
+      formSetup(S1, true, [13.3, 93.7, 18, 15.5, 19.2, 17.5, 19.2, 17, 21.8, 17.8]);
+      const PG = this.pr1Pages, LH = 24, NC = 10, srcList = P.priceSources.filter(Boolean).concat(this.allRefs.length ? [`ภาพหน้าจอ/ลิงก์ราคาอ้างอิง R1–R${this.allRefs.length} ดูแผ่นงาน "ที่มาราคา"`] : []);
       const ht = (rr, h) => { S1.getRow(rr).height = h; };
+      const p1 = (addr, v, o = {}) => put(S1, addr, v, { size: 16, ...o });
+      const bodyEdges = (rr, top = 'h', bot = 'h') => { for (let c = 1; c <= NC; c++) edge(S1, rr, c, `${c === 1 ? 'm' : 't'}${c === NC ? 'm' : 't'}${top}${bot}`); };
       const pageHead = (p, r0) => {
-        put(S1, `H${r0}`, 'แบบ ปร.1', { bold: true, al: 'right', size: 16 }); S1.mergeCells(r0, 9, r0, 10); put(S1, `I${r0}`, `แผ่นที่ ${p.no}/${p.of}`, { bold: true, al: 'right', size: 16 });
-        S1.mergeCells(r0 + 1, 1, r0 + 1, 10); put(S1, `A${r0 + 1}`, 'แบบแสดงรายการ ปริมาณงาน และราคา', { size: 18, bold: true, al: 'center' }); ht(r0 + 1, 27);
-        put(S1, `A${r0 + 2}`, `กลุ่มงาน/งาน   ${P.group || ''}`);
-        put(S1, `A${r0 + 3}`, `ชื่อโครงการ/งานก่อสร้าง   ${P.name || ''}`); put(S1, `F${r0 + 3}`, `แบบเลขที่   ${P.drawingNo || ''}`);
-        put(S1, `A${r0 + 4}`, `สถานที่ก่อสร้าง   ${P.location || ''}`); put(S1, `F${r0 + 4}`, `หน่วยงานเจ้าของโครงการ/งานก่อสร้าง   ${P.owner || ''}`);
-        put(S1, `A${r0 + 5}`, `คำนวณราคากลางโดย   ${est.name || ''}`); put(S1, `F${r0 + 5}`, `เมื่อวันที่   ${dp.d}   เดือน   ${dp.m}   พ.ศ.   ${dp.y}`);
-        put(S1, `J${r0 + 6}`, 'หน่วย : บาท', { al: 'right' });
-        const h = r0 + 7;
-        [[`A${h}:A${h + 1}`, 'ลำดับที่'], [`B${h}:B${h + 1}`, 'รายการ'], [`C${h}:C${h + 1}`, 'จำนวน'], [`D${h}:D${h + 1}`, 'หน่วย'], [`E${h}:F${h}`, 'ราคาวัสดุ (บาท)'], [`G${h}:H${h}`, 'ค่าแรงงาน (บาท)'], [`I${h}:I${h + 1}`, 'ค่าวัสดุและค่าแรง\n(บาท)'], [`J${h}:J${h + 1}`, 'หมายเหตุ']]
-          .forEach(([rg, t]) => { S1.mergeCells(rg); put(S1, rg.split(':')[0], t, { bold: true, al: 'center', wrap: true }); });
-        put(S1, `E${h + 1}`, 'ราคา\nต่อหน่วย', { bold: true, al: 'center', wrap: true }); put(S1, `F${h + 1}`, 'เป็นเงิน', { bold: true, al: 'center' });
-        put(S1, `G${h + 1}`, 'ราคา\nต่อหน่วย', { bold: true, al: 'center', wrap: true }); put(S1, `H${h + 1}`, 'เป็นเงิน', { bold: true, al: 'center' });
-        ['', '(1)', '(2)', '(3)', '(4)', '(5)', '(6)', '(7)', '(8)', ''].forEach((t, i) => put(S1, `${col(i + 1)}${h + 2}`, t, { al: 'center', size: 12 }));
-        [h, h + 1, h + 2].forEach(rr => boxRow(S1, rr, 1, 10, { bold: rr < h + 2, fill: rr < h + 2 ? 'FFE2E8F0' : undefined }));
-        ht(h, 24); ht(h + 1, 38); ht(h + 2, 17);
+        p1(`I${r0}`, 'แบบ ปร.1', { bold: true, al: 'right' }); p1(`J${r0}`, `แผ่นที่ ${p.no}/${p.of}`, { bold: true, al: 'right' });
+        S1.mergeCells(r0 + 1, 1, r0 + 1, NC); p1(`A${r0 + 1}`, 'แบบแสดงรายการ ปริมาณงาน และราคา', { bold: true, al: 'center' });
+        const info = (rr, a, b, right) => { put(S1, `A${rr}`, rich([[a, 1], ['      ' + (b || '')]], 16)); if (right) put(S1, `E${rr}`, rich(right, 16)); };
+        info(r0 + 2, 'กลุ่มงาน/งาน', P.group);
+        info(r0 + 3, 'ชื่อโครงการ/งานก่อสร้าง', P.name, [['แบบเลขที่', 1], ['      ' + (P.drawingNo || '')]]);
+        info(r0 + 4, 'สถานที่ก่อสร้าง', P.location);
+        info(r0 + 5, 'หน่วยงานเจ้าของโครงการ/งานก่อสร้าง', P.owner);
+        info(r0 + 6, 'คำนวณราคากลางโดย', est.name, [['เมื่อวันที่', 1], [`      ${dp.d}          `], ['เดือน', 1], [`      ${dp.m}          `], ['พ.ศ.', 1], [`      ${dp.y}`]]);
+        for (let k = 0; k <= 6; k++) ht(r0 + k, 24);
+        p1(`J${r0 + 7}`, 'หน่วย : บาท', { bold: true, al: 'right' }); ht(r0 + 7, 24.75);
+        const h = r0 + 8, H = { size: 18, al: 'center', va: 'middle', wrap: true };
+        [[`A${h}:A${h + 1}`, 'ลำดับที่'], [`B${h}:B${h + 1}`, 'รายการ'], [`C${h}:C${h + 1}`, 'จำนวน'], [`D${h}:D${h + 1}`, 'หน่วย'], [`E${h}:F${h}`, 'ราคาวัสดุ (บาท)'], [`G${h}:H${h}`, 'ค่าแรงงาน (บาท)']]
+          .forEach(([rg, t]) => { S1.mergeCells(rg); put(S1, rg.split(':')[0], t, H); });
+        put(S1, `I${h}`, 'ค่าวัสดุและค่าแรง', H); put(S1, `I${h + 1}`, '(บาท)', H); put(S1, `J${h + 1}`, 'หมายเหตุ', H);
+        put(S1, `E${h + 1}`, 'ราคาต่อหน่วย', H); put(S1, `F${h + 1}`, 'เป็นเงิน', H); put(S1, `G${h + 1}`, 'ราคาต่อหน่วย', H); put(S1, `H${h + 1}`, 'เป็นเงิน', H);
+        ['', '(1)', '(2)', '(3)', '(4)', '(5)', '(6)', '(7)', '(8)', ''].forEach((t, i) => put(S1, `${col(i + 1)}${h + 2}`, t, H));
+        for (let c = 1; c <= NC; c++) {
+          const L = c === 1 ? 'm' : 't', R = c === NC ? 'm' : 't', sub = c >= 5 && c <= 8;
+          edge(S1, h, c, `${L}${R}m${sub ? 't' : '_'}`); if (c > 4) edge(S1, h + 1, c, `${L}${R}${sub ? 't' : '_'}_`); edge(S1, h + 2, c, `${L}${R}_m`);   // A–D ผสาน 2 แถว: ห้ามตั้งเส้นที่เซลล์ล่าง (จะทับเส้นบนของเซลล์ผสาน)
+        }
+        ht(h, 27.75); ht(h + 1, 27); ht(h + 2, 27.75);
         return h + 3;
       };
-      const sideBox = (rr, o = {}) => { for (let c = 1; c <= 10; c++) { const cell = S1.getCell(rr, c); cell.border = o.full ? BORDER : { left: { style: 'thin' }, right: { style: 'thin' } }; if (!cell.font || cell.font.name !== FONT) cell.font = { name: FONT, size: 14, bold: !!o.bold }; if (o.fill) cell.fill = { type: 'pattern', pattern: 'solid', fgColor: { argb: o.fill } }; } };
       const sumRowsX = [], gTot = {}; let totRow = 0, setRow = null, carryOut = null;
       r = 1;
       PG.forEach(p => {
         let rr = pageHead(p, r); const first = rr;
         p.rows.forEach(x => {
-          if (x.t === 'note') { put(S1, `B${rr}`, 'สรุปค่างานแยกตามหัวข้อ — แยกเป็นรายละเอียดดังนี้', { bold: true }); }
-          else if (x.t === 'gsum') { put(S1, `A${rr}`, String(x.g.no), { al: 'center', va: 'top' }); put(S1, `B${rr}`, x.g.title, { wrap: true, va: 'top' }); sumRowsX.push({ g: x.g, row: rr }); }
-          else if (x.t === 'gtitle') { put(S1, `A${rr}`, String(x.g.no), { bold: true, al: 'center' }); put(S1, `B${rr}`, x.g.title, { bold: true, u: true, wrap: true }); }
+          if (x.t === 'note') { p1(`B${rr}`, 'แยกเป็นรายละเอียดดังนี้', { bold: true, u: true }); }
+          else if (x.t === 'gsum') { p1(`A${rr}`, String(x.g.no), { bold: true, al: 'center', va: 'top' }); p1(`B${rr}`, x.g.title, { bold: true, wrap: true, va: 'top' }); sumRowsX.push({ g: x.g, row: rr }); }
+          else if (x.t === 'gtitle') { p1(`A${rr}`, String(x.g.no), { bold: true, al: 'center', va: 'top' }); p1(`B${rr}`, x.g.title, { bold: true, wrap: true, va: 'top' }); }
           else if (x.t === 'carryIn') {
-            put(S1, `B${rr}`, 'ยอดยกมา', { bold: true, al: 'right' });
-            ['F', 'H', 'I'].forEach((c, k) => put(S1, `${c}${rr}`, fx(`${c}${carryOut}`, [x.v.mat, x.v.lab, x.v.tot][k]), { fmt: MONEY, bold: true }));
+            p1(`B${rr}`, 'ยอดยกมา', { bold: true, al: 'right' });
+            ['F', 'H', 'I'].forEach((c, k) => p1(`${c}${rr}`, fx(`${c}${carryOut}`, [x.v.mat, x.v.lab, x.v.tot][k]), { fmt: c === 'I' ? NUM2 : ACC, bold: true }));
           } else {
             const l = x.l;
             if (l.hdr) {
-              put(S1, `A${rr}`, l.no, { al: 'center', va: 'top', bold: true }); put(S1, `B${rr}`, l.desc, { bold: true, u: true, wrap: true, va: 'top' });
+              p1(`A${rr}`, l.no, { al: 'center', va: 'top', bold: true }); p1(`B${rr}`, l.desc, { bold: true, u: true, wrap: true, va: 'top' });
             } else if (l.head) {
-              put(S1, `A${rr}`, l.no, { al: 'center', va: 'top' }); put(S1, `B${rr}`, l.desc, { bold: true, wrap: true, va: 'top' });
-              put(S1, `C${rr}`, N(l.qty), { fmt: '#,##0.00', al: 'right', va: 'top' }); put(S1, `D${rr}`, l.unit, { al: 'center', va: 'top' }); put(S1, `J${rr}`, l.remark, { size: 12, wrap: true, va: 'top' });
+              p1(`A${rr}`, l.no, { al: 'center', va: 'top' }); p1(`B${rr}`, l.desc, { bold: true, wrap: true, va: 'top' });
+              p1(`C${rr}`, N(l.qty), { fmt: NUM2, al: 'right', va: 'top' }); p1(`D${rr}`, l.unit, { al: 'center', va: 'top' }); p1(`J${rr}`, l.remark, { size: 14, wrap: true, al: 'right', va: 'top' });
               setRow = rr;
             } else {
               const its = l.items || (l.item ? [l.item] : []), qs = its.map(it => qRow[it.id]);
               const qCell = l.sub ? fx(`ROUND(C${setRow}*${N(l.sub.qtyPerSet)},2)`, l.qty) : (its.length && qs.every(Boolean) ? fx(its.length > 1 ? `ROUND(${qs.map(x => `${q('ถอดปริมาณ')}!L${x}`).join('+')},2)` : `${q('ถอดปริมาณ')}!L${qs[0]}`, l.qty) : l.qty);
               const lh = l.sub || l.item, labCell = lh && lh.labMode === 'pct' ? fx(`ROUND(E${rr}*${N(lh.labPct)}/100,2)`, l.lp) : l.lp;
-              put(S1, `A${rr}`, l.no, { al: 'center', va: 'top' }); put(S1, `B${rr}`, (l.indent ? '      ' : '') + l.desc, { wrap: true, va: 'top' });
-              put(S1, `C${rr}`, qCell, { fmt: l.int ? '#,##0' : '#,##0.00', al: 'right', va: 'top' }); put(S1, `D${rr}`, l.unit, { al: 'center', va: 'top' });
-              put(S1, `E${rr}`, matCell(l.sub || l.item, l.mp), { fmt: MONEY, va: 'top' }); put(S1, `F${rr}`, fx(`ROUND(C${rr}*E${rr},2)`, l.ma), { fmt: MONEY, va: 'top' });
-              put(S1, `G${rr}`, labCell, { fmt: MONEY, va: 'top' }); put(S1, `H${rr}`, fx(`ROUND(C${rr}*G${rr},2)`, l.la), { fmt: MONEY, va: 'top' });
-              put(S1, `I${rr}`, fx(`F${rr}+H${rr}`, l.tot), { fmt: MONEY, va: 'top' }); put(S1, `J${rr}`, l.remark, { size: 12, wrap: true, va: 'top' });
+              p1(`A${rr}`, l.no, { al: 'center', va: 'top' }); p1(`B${rr}`, (l.indent ? '      ' : '') + l.desc, { wrap: true, va: 'top' });
+              p1(`C${rr}`, qCell, { fmt: l.int ? '#,##0' : NUM2, al: 'right', va: 'top' }); p1(`D${rr}`, l.unit, { al: 'center', va: 'top' });
+              p1(`E${rr}`, matCell(l.sub || l.item, l.mp), { fmt: ACC, va: 'top' }); p1(`F${rr}`, fx(`ROUND(C${rr}*E${rr},2)`, l.ma), { fmt: ACC, va: 'top' });
+              p1(`G${rr}`, labCell, { fmt: ACC, va: 'top' }); p1(`H${rr}`, fx(`ROUND(C${rr}*G${rr},2)`, l.la), { fmt: ACC, va: 'top' });
+              p1(`I${rr}`, fx(`F${rr}+H${rr}`, l.tot), { fmt: NUM2, al: 'right', va: 'top' }); p1(`J${rr}`, l.remark, { size: 14, wrap: true, al: 'right', va: 'top' });
             }
           }
-          boxRow(S1, rr, 1, 10, { fill: x.t === 'carryIn' ? 'FFF8FAFC' : undefined }); ht(rr, LH * x.w); rr++;
+          bodyEdges(rr); ht(rr, LH * x.w); rr++;
         });
-        for (let k = 0; k < p.pad; k++) { sideBox(rr); ht(rr, LH); rr++; }
+        for (let k = 0; k < p.pad; k++) { bodyEdges(rr); ht(rr, LH); rr++; }
         const last = rr - 1, F = c => `SUM(${c}${first}:${c}${last})`;
         if (p.foot === 'total') {
-          totRow = rr; put(S1, `B${rr}`, 'รวมค่างานต้นทุนทั้งหมด (ยอดไป ปร.1ก)', { bold: true, al: 'right' });
+          totRow = rr; p1(`B${rr}`, 'รวมค่างานต้นทุนทั้งหมด (ยอดไป ปร.1ก)', { bold: true, al: 'center' });
         } else if (p.foot === 'carry' || p.foot === 'gtotal') {
           const v = p.foot === 'carry' ? p.carry : p.g;
-          put(S1, `B${rr}`, p.foot === 'carry' ? 'ยอดยกไป' : `รวม${p.g.title}`, { bold: true, al: 'right', wrap: true });
-          put(S1, `F${rr}`, fx(F('F'), v.mat), { fmt: MONEY, bold: true }); put(S1, `H${rr}`, fx(F('H'), v.lab), { fmt: MONEY, bold: true }); put(S1, `I${rr}`, fx(F('I'), v.tot), { fmt: MONEY, bold: true });
+          p1(`B${rr}`, p.foot === 'carry' ? 'ยอดยกไป' : `รวม${p.g.title}`, { bold: true, al: 'center', wrap: true });
+          p1(`F${rr}`, fx(F('F'), v.mat), { fmt: ACC, bold: true }); p1(`H${rr}`, fx(F('H'), v.lab), { fmt: ACC, bold: true }); p1(`I${rr}`, fx(F('I'), v.tot), { fmt: NUM2, al: 'right', bold: true });
           if (p.foot === 'carry') carryOut = rr; else gTot[p.g.no] = rr;
-        } else put(S1, `B${rr}`, '(มีต่อแผ่นถัดไป)', { al: 'center', size: 12 });
-        boxRow(S1, rr, 1, 10, { bold: true, fill: p.foot === 'total' ? 'FFD1FAE5' : 'FFF8FAFC' }); ht(rr, 24); rr++;
-        put(S1, `B${rr}`, 'ที่มาของราคา', { bold: true, u: true, size: 12 }); ht(rr, 18); rr++;
-        for (let k = 0; k < srcList.length; k += 2) {
-          S1.mergeCells(rr, 2, rr, 5); put(S1, `B${rr}`, srcList[k], { size: 12 });
-          if (srcList[k + 1]) { S1.mergeCells(rr, 6, rr, 10); put(S1, `F${rr}`, srcList[k + 1], { size: 12 }); }
-          ht(rr, 18); rr++;
+        } else p1(`B${rr}`, '(มีต่อแผ่นถัดไป)', { al: 'center', size: 14 });
+        bodyEdges(rr, 'h', 'm'); fillRow(S1, rr, 1, NC, GRAY); ht(rr, 24.75); rr++;
+        for (let k = 0; k < Math.max(1, srcList.length); k += 2) {
+          if (k === 0) put(S1, `A${rr}`, 'ที่มาของราคา', { size: 12, u: true });
+          if (srcList[k]) { S1.mergeCells(rr, 2, rr, 4); put(S1, `B${rr}`, srcList[k], { size: 12 }); }
+          if (srcList[k + 1]) { S1.mergeCells(rr, 5, rr, 10); put(S1, `E${rr}`, srcList[k + 1], { size: 12 }); }
+          ht(rr, 18.75); rr++;
         }
-        if (!srcList.length) rr++;
         if (p.no < p.of) S1.getRow(rr - 1).addPageBreak();
         r = rr;
       });
       sumRowsX.forEach(({ g, row }) => {
         const sr = gTot[g.no];
-        put(S1, `F${row}`, fx(`F${sr}`, g.mat), { fmt: MONEY, va: 'top' }); put(S1, `H${row}`, fx(`H${sr}`, g.lab), { fmt: MONEY, va: 'top' }); put(S1, `I${row}`, fx(`I${sr}`, g.tot), { fmt: MONEY, va: 'top' });
+        p1(`F${row}`, fx(`F${sr}`, g.mat), { fmt: ACC, va: 'top' }); p1(`H${row}`, fx(`H${sr}`, g.lab), { fmt: ACC, va: 'top' }); p1(`I${row}`, fx(`I${sr}`, g.tot), { fmt: NUM2, al: 'right', bold: true, va: 'top' });
       });
       const sumList = c => sumRowsX.length ? sumRowsX.map(s => `${c}${s.row}`).join('+') : '0';
-      put(S1, `F${totRow}`, fx(sumList('F'), this.directMat), { fmt: MONEY, bold: true }); put(S1, `H${totRow}`, fx(sumList('H'), this.directLab), { fmt: MONEY, bold: true });
-      put(S1, `I${totRow}`, fx(sumList('I'), this.directCost), { fmt: MONEY, bold: true });
+      p1(`F${totRow}`, fx(sumList('F'), this.directMat), { fmt: ACC, bold: true }); p1(`H${totRow}`, fx(sumList('H'), this.directLab), { fmt: ACC, bold: true });
+      p1(`I${totRow}`, fx(sumList('I'), this.directCost), { fmt: NUM2, al: 'right', bold: true });
       const P1_TOTAL = `${q('ปร.1')}!I${totRow}`;
       S1.pageSetup.printArea = `A1:J${r - 1}`;
 
@@ -4236,101 +4250,133 @@ const app = createApp({
       }
       const FF_CELL = `${q('FactorF')}!C16`;
 
-      /* ------------------- ปร.1ก ------------------- */
-      setup(S1K, false, [9, 46, 18, 11, 18, 14]);
-      put(S1K, 'F1', 'แบบ ปร.1ก', { bold: true, al: 'right', size: 16 });
-      S1K.mergeCells('A2:F2'); put(S1K, 'A2', `แบบสรุปราคากลาง${P.formTitle || 'งานก่อสร้างอาคาร'}`, { size: 18, bold: true, al: 'center' });
-      put(S1K, 'A3', `ชื่อโครงการ/งานก่อสร้าง   ${P.name}`); put(S1K, 'A4', `สถานที่ก่อสร้าง   ${P.location}`); put(S1K, 'A5', `แบบเลขที่   ${P.drawingNo}`);
-      put(S1K, 'A6', `หน่วยงานเจ้าของโครงการ/งานก่อสร้าง   ${P.owner}`); put(S1K, 'A7', `คำนวณราคากลาง เมื่อวันที่   ${dateTxt}`);
-      put(S1K, 'F8', 'หน่วย : บาท', { al: 'right' });
-      ['ลำดับที่', 'รายการ', 'ค่างานต้นทุน', 'Factor F', 'ค่าก่อสร้าง', 'หมายเหตุ'].forEach((h, k) => put(S1K, `${col(k + 1)}9`, h, { bold: true, al: 'center', border: true, fill: 'FFE2E8F0' }));
-      put(S1K, 'A10', '1', { al: 'center', border: true }); put(S1K, 'B10', P.name || 'งานก่อสร้าง', { border: true, wrap: true });
-      put(S1K, 'C10', fx(P1_TOTAL, this.directCost), { fmt: MONEY, border: true }); put(S1K, 'D10', fx(FF_CELL, this.factorF), { fmt: '0.0000', border: true, al: 'center' });
-      put(S1K, 'E10', fx('ROUND(C10*D10,2)', this.constructionCost), { fmt: MONEY, border: true }); put(S1K, 'F10', '', { border: true });
-      boxRow(S1K, 11, 1, 6); put(S1K, 'B11', 'รวมค่าก่อสร้าง', { bold: true, al: 'right' });
-      put(S1K, 'C11', fx('C10', this.directCost), { fmt: MONEY, bold: true }); put(S1K, 'E11', fx('SUM(E10:E10)', this.constructionCost), { fmt: MONEY, bold: true });
-      put(S1K, 'B13', 'เงื่อนไขการใช้ตาราง Factor F', { bold: true, u: true });
-      params.forEach(([t], k) => { put(S1K, `B${14 + k}`, t); put(S1K, `C${14 + k}`, fx(`${q('FactorF')}!C${4 + k}`, N(params[k][1])), { al: 'center' }); put(S1K, `D${14 + k}`, '%'); });
-      put(S1K, 'B19', 'ขนาดหรือเนื้อที่อาคาร'); put(S1K, 'C19', N(P.area) || null, { fmt: '#,##0.00' }); put(S1K, 'D19', 'ตร.ม.');
-      put(S1K, 'B20', 'เฉลี่ยค่าก่อสร้าง'); put(S1K, 'C20', fx('IF(N(C19)>0,ROUND(E11/C19,2),0)', N(P.area) > 0 ? r2(this.constructionCost / N(P.area)) : 0), { fmt: MONEY }); put(S1K, 'D20', 'บาท/ตร.ม.');
-      signBlock(S1K, 23, 1, 6);
-      const P1K_TOTAL = `${q('ปร.1ก')}!E11`;
+      /* ------------------- ปร.1ก (หัวตาราง/เงื่อนไข Factor F พื้นเขียวอ่อน เส้นคู่บน-ล่าง) ------------------- */
+      formSetup(S1K, false, [13.2, 34.5, 9.2, 8.9, 20, 13.5, 21.2, 18.3], 0.75);
+      const k1 = (addr, v, o = {}) => put(S1K, addr, v, { size: 14, ...o });
+      const kE = (rr, t, b) => { for (let c = 1; c <= 8; c++) edge(S1K, rr, c, `${[3, 4].includes(c) ? '_' : 't'}${[2, 3].includes(c) ? '_' : 't'}${t}${b}`); S1K.getRow(rr).height = 21.75; };
+      k1('H1', 'แบบ ปร.1 (ก)', { bold: true, al: 'right' });
+      S1K.mergeCells('A2:H2'); k1('A2', `แบบสรุปราคากลาง${P.formTitle || 'งานก่อสร้างอาคาร'}`, { bold: true, al: 'center' });
+      [['ชื่อโครงการ/งานก่อสร้าง', P.name], ['สถานที่ก่อสร้าง', P.location], ['แบบเลขที่', P.drawingNo], ['หน่วยงานเจ้าของโครงการ/งานก่อสร้าง', P.owner], ['คำนวณราคากลาง เมื่อวันที่', dateTxt]]
+        .forEach(([a, b], k) => put(S1K, `A${3 + k}`, rich([[a, 1], ['      ' + (b || '')]], 14)));
+      k1('H8', 'หน่วย : บาท', { al: 'center' }); for (let c = 1; c <= 8; c++) edge(S1K, 8, c, '___D');
+      S1K.mergeCells('B9:D9');
+      ['ลำดับที่', 'รายการ', '', '', 'ค่างานต้นทุน', 'Factor F', 'ค่าก่อสร้าง', 'หมายเหตุ'].forEach((h, k) => { if (h) k1(`${col(k + 1)}9`, h, { bold: true, al: 'center' }); });
+      kE(9, 'D', 'D'); fillRow(S1K, 9, 1, 8, GREEN); S1K.getRow(9).height = 23.25;
+      k1('B10', 'สรุป', { bold: true, u: true }); kE(10, 't', 't');
+      S1K.mergeCells('B11:D11');
+      k1('A11', '1', { bold: true, al: 'center', va: 'top' }); k1('B11', P.name || 'งานก่อสร้าง', { bold: true, wrap: true, va: 'top' });
+      k1('E11', fx(P1_TOTAL, this.directCost), { fmt: ACC, va: 'top' }); k1('F11', fx(FF_CELL, this.factorF), { fmt: '0.0000', al: 'center', va: 'top' });
+      k1('G11', fx('ROUND(E11*F11,2)', this.constructionCost), { fmt: ACC, va: 'top' }); kE(11, 't', 't');
+      S1K.getRow(11).height = Math.max(21.75, 21.75 * Math.ceil(String(P.name || '').length / 55));
+      for (let rr = 12; rr <= 14; rr++) kE(rr, 't', 't');
+      k1('B15', 'เงื่อนไขการใช้ตาราง Factor F'); kE(15, 't', 't'); fillRow(S1K, 15, 1, 8, GREEN);
+      params.forEach(([t], k) => {
+        const rr = 16 + k; k1(`B${rr}`, t); k1(`C${rr}`, fx(`${q('FactorF')}!C${4 + k}`, N(params[k][1])), { al: 'center' }); k1(`D${rr}`, '%');
+        kE(rr, 't', k === params.length - 1 ? 'D' : 't'); fillRow(S1K, rr, 1, 8, GREEN);
+      });
+      const kTot = 16 + params.length;
+      k1(`F${kTot}`, 'รวม', { bold: true, al: 'right' }); k1(`G${kTot}`, fx('SUM(G11:G14)', this.constructionCost), { fmt: ACC, bold: true });
+      edge(S1K, kTot, 7, 'ttDD'); fillRow(S1K, kTot, 7, 7, GREEN); S1K.getRow(kTot).height = 23.25;
+      k1(`B${kTot + 2}`, 'ขนาดหรือเนื้อที่อาคาร จำนวน'); k1(`E${kTot + 2}`, N(P.area) || null, { fmt: NUM2, al: 'center' }); k1(`F${kTot + 2}`, 'ตร.ม.   เฉลี่ย');
+      k1(`G${kTot + 2}`, fx(`IF(N(E${kTot + 2})>0,ROUND(G${kTot}/E${kTot + 2},2),0)`, N(P.area) > 0 ? r2(this.constructionCost / N(P.area)) : 0), { fmt: ACC, al: 'center' }); k1(`H${kTot + 2}`, 'บาท/ตร.ม.');
+      signBlock(S1K, kTot + 5, 1, 8);
+      const P1K_TOTAL = `${q('ปร.1ก')}!G${kTot}`;
 
       /* ------------------- ปร.3พคำนวณ ------------------- */
-      setup(S3C, false, [7, 46, 11, 11, 15, 17]);
+      formSetup(S3C, false, [9, 56, 12, 10, 16, 18], 0.75);
+      const c3 = (addr, v, o = {}) => put(S3C, addr, v, { size: 16, ...o });
+      const e3c = (rr, t, b) => { for (let c = 1; c <= 6; c++) edge(S3C, rr, c, `tt${t}${b}`); };
       r = 1; const spRows = [];
       const sps = this.specialItems.length ? this.specialItems : [];
       sps.forEach((sp, si) => {
         const k = this.specialCalc(sp);
-        put(S3C, `F${r}`, `หน้าที่  ${si + 1}/${sps.length}`, { al: 'right' }); r++;
-        S3C.mergeCells(`A${r}:F${r}`); put(S3C, `A${r}`, 'แบบแสดงการคำนวณและเหตุผลความจำเป็น', { size: 18, bold: true, al: 'center' }); r++;
-        S3C.mergeCells(`A${r}:F${r}`); put(S3C, `A${r}`, 'สำหรับค่าใช้จ่ายพิเศษตามข้อกำหนดฯ', { size: 16, bold: true, al: 'center' }); r += 2;
+        c3(`F${r}`, `หน้าที่  ${si + 1}/${sps.length}`, { al: 'right' }); r++;
+        S3C.mergeCells(`A${r}:F${r}`); c3(`A${r}`, 'แบบแสดงการคำนวณและเหตุผลความจำเป็น', { bold: true, al: 'center' }); r++;
+        S3C.mergeCells(`A${r}:F${r}`); c3(`A${r}`, 'สำหรับค่าใช้จ่ายพิเศษตามข้อกำหนดฯ', { size: 16, bold: true, al: 'center' }); r += 2;
         const nameRow = r;
-        put(S3C, `A${r}`, `รายการ       ${sp.name}`, { bold: true }); r++;
-        put(S3C, `A${r}`, `ชื่อโครงการ  ${P.name}`); r++;
-        put(S3C, `A${r}`, `สถานที่ก่อสร้าง   ${P.location}        แบบเลขที่ ${P.drawingNo}`); r++;
-        put(S3C, `A${r}`, `หน่วยงานเจ้าของโครงการ   ${P.owner}`); r++;
-        put(S3C, `A${r}`, `คำนวณราคากลางโดย  ${est.name || ''}     เมื่อวันที่   ${dateTxt}`); r += 2;
-        put(S3C, `A${r}`, '             1. เหตุผลและความจำเป็นที่ต้องมีค่าใช้จ่ายพิเศษตามข้อกำหนด', { bold: true }); r++;
-        S3C.mergeCells(`A${r}:F${r}`); put(S3C, `A${r}`, '            ' + (sp.reason || '-'), { wrap: true, va: 'top' });
+        c3(`A${r}`, `รายการ       ${sp.name}`, { bold: true }); r++;
+        c3(`A${r}`, `ชื่อโครงการ  ${P.name}`); r++;
+        c3(`A${r}`, `สถานที่ก่อสร้าง   ${P.location}        แบบเลขที่ ${P.drawingNo}`); r++;
+        c3(`A${r}`, `หน่วยงานเจ้าของโครงการ   ${P.owner}`); r++;
+        c3(`A${r}`, `คำนวณราคากลางโดย  ${est.name || ''}     เมื่อวันที่   ${dateTxt}`); r += 2;
+        c3(`A${r}`, '             1. เหตุผลและความจำเป็นที่ต้องมีค่าใช้จ่ายพิเศษตามข้อกำหนด', { bold: true }); r++;
+        S3C.mergeCells(`A${r}:F${r}`); c3(`A${r}`, '            ' + (sp.reason || '-'), { wrap: true, va: 'top' });
         const lines = Math.max(1, (sp.reason || '').split('\n').reduce((s, ln) => s + Math.ceil((ln.length + 12) / 95), 0)); S3C.getRow(r).height = 21 * lines + 4; r += 2;
-        put(S3C, `A${r}`, '             2. รายละเอียดการคำนวณ', { bold: true }); r++;
-        put(S3C, `F${r}`, 'หน่วย : บาท', { al: 'right' }); r++;
-        ['ที่', 'รายการค่าใช้จ่าย', 'จำนวน', 'หน่วย', 'อัตรา', 'จำนวนเงิน'].forEach((h, c) => put(S3C, `${col(c + 1)}${r}`, h, { bold: true, al: 'center', border: true, fill: 'FFE2E8F0' })); r++;
+        c3(`A${r}`, '             2. รายละเอียดการคำนวณ', { bold: true }); r++;
+        c3(`F${r}`, 'หน่วย : บาท', { al: 'right' }); r++;
+        ['ที่', 'รายการค่าใช้จ่าย', 'จำนวน', 'หน่วย', 'อัตรา', 'จำนวนเงิน'].forEach((h, c) => c3(`${col(c + 1)}${r}`, h, { bold: true, al: 'center' })); e3c(r, 'D', 'D'); r++;
         const ls = r;
         sp.lines.forEach((ln, li) => {
-          put(S3C, `A${r}`, li + 1, { al: 'center' }); put(S3C, `B${r}`, ln.desc, { wrap: true }); put(S3C, `C${r}`, N(ln.qty), { fmt: '#,##0.##', al: 'right' });
-          put(S3C, `D${r}`, ln.unit, { al: 'center' }); put(S3C, `E${r}`, N(ln.rate), { fmt: MONEY }); put(S3C, `F${r}`, fx(`ROUND(C${r}*E${r},2)`, r2(N(ln.qty) * N(ln.rate))), { fmt: MONEY });
-          boxRow(S3C, r, 1, 6); r++;
+          c3(`A${r}`, li + 1, { al: 'center' }); c3(`B${r}`, ln.desc, { wrap: true }); c3(`C${r}`, N(ln.qty), { fmt: '#,##0.##', al: 'right' });
+          c3(`D${r}`, ln.unit, { al: 'center' }); c3(`E${r}`, N(ln.rate), { fmt: ACC }); c3(`F${r}`, fx(`ROUND(C${r}*E${r},2)`, r2(N(ln.qty) * N(ln.rate))), { fmt: ACC });
+          e3c(r, 'h', 'h'); r++;
         });
-        if (!sp.lines.length) { boxRow(S3C, r, 1, 6); r++; }
+        if (!sp.lines.length) { e3c(r, 'h', 'h'); r++; }
         const le = r - 1;
         const v = `(1+${q('FactorF')}!$C$7/100)`;
-        put(S3C, `B${r}`, `รวม${sp.vatIncluded ? ' (ราคารวมภาษีมูลค่าเพิ่มแล้ว)' : ''}`, { al: 'right' }); put(S3C, `F${r}`, fx(`SUM(F${ls}:F${le})`, k.sum), { fmt: MONEY }); boxRow(S3C, r, 1, 6); const sumR = r; r++;
-        put(S3C, `B${r}`, 'รวมค่าใช้จ่าย', { bold: true, al: 'right' }); put(S3C, `F${r}`, fx(sp.vatIncluded ? `F${sumR}/${v}` : `F${sumR}`, k.base), { fmt: MONEY, bold: true }); boxRow(S3C, r, 1, 6); const baseR = r; r++;
-        put(S3C, `B${r}`, 'ค่าภาษีมูลค่าเพิ่ม', { al: 'right' }); put(S3C, `F${r}`, fx(`F${baseR}*${q('FactorF')}!$C$7/100`, k.vat), { fmt: MONEY }); boxRow(S3C, r, 1, 6); const vatR = r; r++;
-        put(S3C, `B${r}`, 'ค่าใช้จ่ายรวมภาษีมูลค่าเพิ่ม', { bold: true, al: 'right' }); put(S3C, `F${r}`, fx(`ROUND(F${baseR}+F${vatR},2)`, k.total), { fmt: MONEY, bold: true, fill: 'FFEDE9FE' }); boxRow(S3C, r, 1, 6);
+        c3(`B${r}`, `รวม${sp.vatIncluded ? ' (ราคารวมภาษีมูลค่าเพิ่มแล้ว)' : ''}`, { al: 'right' }); c3(`F${r}`, fx(`SUM(F${ls}:F${le})`, k.sum), { fmt: ACC }); e3c(r, 'D', 't'); const sumR = r; r++;
+        c3(`B${r}`, 'รวมค่าใช้จ่าย', { bold: true, al: 'right' }); c3(`F${r}`, fx(sp.vatIncluded ? `F${sumR}/${v}` : `F${sumR}`, k.base), { fmt: ACC, bold: true }); e3c(r, 't', 't'); const baseR = r; r++;
+        c3(`B${r}`, 'ค่าภาษีมูลค่าเพิ่ม', { al: 'right' }); c3(`F${r}`, fx(`F${baseR}*${q('FactorF')}!$C$7/100`, k.vat), { fmt: ACC }); e3c(r, 't', 't'); const vatR = r; r++;
+        c3(`B${r}`, 'ค่าใช้จ่ายรวมภาษีมูลค่าเพิ่ม', { bold: true, al: 'right' }); c3(`F${r}`, fx(`ROUND(F${baseR}+F${vatR},2)`, k.total), { fmt: ACC, bold: true }); e3c(r, 'D', 'D');
         spRows.push({ sp, nameRow, totalRow: r, total: k.total });
         S3C.getRow(r).addPageBreak(); r += 2;
       });
-      if (!sps.length) { put(S3C, 'A1', 'ไม่มีค่าใช้จ่ายพิเศษตามข้อกำหนด'); }
+      if (!sps.length) { c3('A1', 'ไม่มีค่าใช้จ่ายพิเศษตามข้อกำหนด'); }
 
       /* ------------------- ปร.3 ------------------- */
-      setup(S3, false, [9, 54, 10, 10, 18, 17]);
-      put(S3, 'F1', 'แบบ ปร.3 แผ่นที่ 1/1', { bold: true, al: 'right' });
-      S3.mergeCells('A2:F2'); put(S3, 'A2', 'แบบแสดงรายการ ปริมาณงาน และราคา', { size: 18, bold: true, al: 'center' });
-      S3.mergeCells('A3:F3'); put(S3, 'A3', '(ค่าใช้จ่ายพิเศษตามข้อกำหนดและค่าใช้จ่ายอื่นที่จำเป็นต้องมี)', { al: 'center' });
-      put(S3, 'A4', `ชื่อโครงการ  ${P.name}`); put(S3, 'A5', `สถานที่ก่อสร้าง   ${P.location}        แบบเลขที่ ${P.drawingNo}`);
-      put(S3, 'A6', `หน่วยงานเจ้าของโครงการ   ${P.owner}`); put(S3, 'A7', `คำนวณราคากลางโดย  ${est.name || ''}     เมื่อวันที่   ${dateTxt}`);
-      put(S3, 'F8', 'หน่วย : บาท', { al: 'right' });
-      ['ลำดับที่', 'รายการ', 'จำนวน', 'หน่วย', 'ค่าใช้จ่ายรวม', 'หมายเหตุ'].forEach((h, c) => put(S3, `${col(c + 1)}9`, h, { bold: true, al: 'center', border: true, fill: 'FFE2E8F0' }));
-      r = 10;
+      formSetup(S3, false, [9, 61.8, 12, 10, 20.7, 16], 0.75);
+      const s3 = (addr, v, o = {}) => put(S3, addr, v, { size: 16, ...o });
+      const e3 = (rr, t, b) => { for (let c = 1; c <= 6; c++) edge(S3, rr, c, `${[2, 4].includes(c) ? '_' : 't'}${[2, 4].includes(c) ? '_' : 't'}${t}${b}`); };
+      S3.mergeCells('E1:F1'); s3('E1', 'แบบ ปร.3 แผ่นที่ 1/1', { bold: true, al: 'right' });
+      S3.mergeCells('A2:F2'); s3('A2', 'แบบแสดงรายการ ปริมาณงาน และราคา', { bold: true, al: 'center' });
+      S3.mergeCells('A3:F3'); s3('A3', '(ค่าใช้จ่ายพิเศษตามข้อกำหนดและค่าใช้จ่ายอื่นที่จำเป็นต้องมี)', { bold: true, al: 'center' });
+      [`ชื่อโครงการ  ${P.name}`, `สถานที่ก่อสร้าง   ${P.location}        แบบเลขที่ ${P.drawingNo}`, `หน่วยงานเจ้าของโครงการ   ${P.owner}`, `คำนวณราคากลางโดย  ${est.name || ''}     เมื่อวันที่   ${dateTxt}`]
+        .forEach((t, k) => { const rr = 4 + k; S3.mergeCells(`A${rr}:F${rr}`); s3(`A${rr}`, t, { al: 'left' }); for (let c = 1; c <= 6; c++) edge(S3, rr, c, k ? '__hh' : '___h'); S3.getRow(rr).height = 24; });
+      S3.mergeCells('A8:F8'); s3('A8', 'หน่วย : บาท', { al: 'right' }); for (let c = 1; c <= 6; c++) edge(S3, 8, c, '___D');
+      ['ลำดับที่', 'รายการ', 'จำนวน', 'หน่วย', 'ค่าใช้จ่ายรวม', 'หมายเหตุ'].forEach((h, c) => s3(`${col(c + 1)}9`, h, { bold: true, al: 'center' }));
+      e3(9, 'D', 'D'); S3.getRow(9).height = 25.5; e3(10, '_', '_'); S3.getRow(10).height = 24.75;
+      r = 11;
       spRows.forEach((x, k) => {
-        put(S3, `A${r}`, k + 1, { al: 'center' }); put(S3, `B${r}`, x.sp.name, { wrap: true }); put(S3, `C${r}`, 1, { al: 'center' }); put(S3, `D${r}`, 'งาน', { al: 'center' });
-        put(S3, `E${r}`, fx(`${q('ปร.3พคำนวณ')}!F${x.totalRow}`, x.total), { fmt: MONEY }); put(S3, `F${r}`, `(รวม VAT ${vatPct}%)`, { al: 'center', size: 12 }); boxRow(S3, r, 1, 6); r++;
+        s3(`A${r}`, k + 1, { al: 'center', va: 'top' }); s3(`B${r}`, x.sp.name, { wrap: true, va: 'top' }); s3(`C${r}`, 1, { al: 'center', va: 'top' }); s3(`D${r}`, 'งาน', { al: 'center', va: 'top' });
+        s3(`E${r}`, fx(`${q('ปร.3พคำนวณ')}!F${x.totalRow}`, x.total), { fmt: ACC, va: 'top' }); s3(`F${r}`, `(รวม VAT ${vatPct}%)`, { size: 12, va: 'top' });
+        e3(r, 'h', 'h'); S3.getRow(r).height = Math.max(24, 24 * Math.ceil(String(x.sp.name || '').length / 60)); r++;
       });
-      if (!spRows.length) { put(S3, `B${r}`, '- ไม่มี -', { al: 'center' }); boxRow(S3, r, 1, 6); r++; }
-      put(S3, `B${r}`, 'รวมค่าใช้จ่ายพิเศษตามข้อกำหนดฯ ทุกรายการ', { bold: true, al: 'right' });
-      put(S3, `E${r}`, fx(spRows.length ? `SUM(E10:E${r - 1})` : '0', this.specialTotal), { fmt: MONEY, bold: true }); boxRow(S3, r, 1, 6, { bold: true });
+      if (!spRows.length) { s3(`B${r}`, '- ไม่มี -', { al: 'center' }); e3(r, 'h', 'h'); r++; }
+      while (r < 20) { e3(r, 'h', 'h'); S3.getRow(r).height = 24; r++; }
+      e3(r, 'h', '_'); r++;
+      s3(`B${r}`, 'รวมค่าใช้จ่ายพิเศษตามข้อกำหนดฯ ทุกรายการ', { bold: true, al: 'right' });
+      s3(`E${r}`, fx(spRows.length ? `SUM(E11:E${r - 1})` : '0', this.specialTotal), { fmt: ACC, bold: true }); e3(r, 'D', 'D'); S3.getRow(r).height = 25.5;
       const P3_TOTAL = `${q('ปร.3')}!E${r}`;
       signBlock(S3, r + 3, 1, 6);
 
-      /* ------------------- ปร.4 ------------------- */
-      setup(S4, false, [12, 62, 22, 20]);
-      put(S4, 'D1', 'แบบ ปร.4 แผ่นที่ 1/1', { bold: true, al: 'right' });
-      S4.mergeCells('A2:D2'); put(S4, 'A2', `แบบสรุปราคากลาง${P.formTitle || 'งานก่อสร้างอาคาร'}`, { size: 18, bold: true, al: 'center' });
-      put(S4, 'A3', `ชื่อโครงการ/งานก่อสร้าง   ${P.name}`); put(S4, 'A4', `สถานที่ก่อสร้าง   ${P.location}`); put(S4, 'A5', `แบบเลขที่   ${P.drawingNo}`);
-      put(S4, 'A6', `หน่วยงานเจ้าของโครงการ/งานก่อสร้าง   ${P.owner}`); put(S4, 'A7', `คำนวณราคากลางเมื่อวันที่   ${dp.d}  เดือน  ${dp.m}  พ.ศ. ${dp.y}`);
-      put(S4, 'D8', 'หน่วย : บาท', { al: 'right' });
-      ['ลำดับที่', 'รายการ', 'ค่าก่อสร้าง', 'หมายเหตุ'].forEach((h, c) => put(S4, `${col(c + 1)}9`, h, { bold: true, al: 'center', border: true, fill: 'FFE2E8F0' }));
-      put(S4, 'A10', 1, { al: 'center' }); put(S4, 'B10', `ค่าก่อสร้าง ${P.name} (ตามแบบ ปร.1ก)`, { wrap: true }); put(S4, 'C10', fx(P1K_TOTAL, this.constructionCost), { fmt: MONEY }); boxRow(S4, 10, 1, 4);
-      put(S4, 'A11', 2, { al: 'center' }); put(S4, 'B11', 'ค่าใช้จ่ายพิเศษตามข้อกำหนดและค่าใช้จ่ายอื่นที่จำเป็น (ตามแบบ ปร.3)', { wrap: true }); put(S4, 'C11', fx(P3_TOTAL, this.specialTotal), { fmt: MONEY }); boxRow(S4, 11, 1, 4);
-      put(S4, 'B12', 'รวมค่าก่อสร้างทั้งโครงการ/งานก่อสร้าง', { bold: true, al: 'right' }); put(S4, 'C12', fx('SUM(C10:C11)', this.midPrice), { fmt: MONEY, bold: true }); boxRow(S4, 12, 1, 4, { bold: true });
-      put(S4, 'B13', 'ราคากลาง', { bold: true, al: 'right' }); put(S4, 'C13', fx('C12', this.midPrice), { fmt: MONEY, bold: true, fill: 'FFD1FAE5' }); boxRow(S4, 13, 1, 4, { bold: true });
-      put(S4, 'A15', 'สรุป', { bold: true, u: true });
-      S4.mergeCells('B15:D15'); put(S4, 'B15', fx('IFERROR("ราคากลาง "&TEXT(C13,"#,##0.00")&" บาท ("&BAHTTEXT(C13)&")","ราคากลาง "&TEXT(C13,"#,##0.00")&" บาท")', `ราคากลาง ${this.fNum(this.midPrice)} บาท (${bahtText(this.midPrice)})`), { bold: true, wrap: true });
-      S4.getRow(15).height = 42;
-      signBlock(S4, 18, 1, 4);
+      /* ------------------- ปร.4 (เส้นคู่คั่นหัวตาราง/ยอดรวม กรอบสรุปราคากลาง) ------------------- */
+      formSetup(S4, false, [15.8, 61.7, 24.3, 23], 0.75);
+      const s4 = (addr, v, o = {}) => put(S4, addr, v, { size: 14, ...o });
+      const e4 = (rr, t, b) => { for (let c = 1; c <= 4; c++) edge(S4, rr, c, `tt${t}${b}`); S4.getRow(rr).height = 21.75; };
+      s4('D1', 'แบบ ปร.4 แผ่นที่ 1/1', { al: 'right' });
+      S4.mergeCells('A2:D2'); s4('A2', `แบบสรุปราคากลาง${P.formTitle || 'งานก่อสร้างอาคาร'}`, { bold: true, al: 'center' });
+      [`ชื่อโครงการ/งานก่อสร้าง   ${P.name}`, `สถานที่ก่อสร้าง   ${P.location}`, `แบบเลขที่   ${P.drawingNo}`, `หน่วยงานเจ้าของโครงการ/งานก่อสร้าง   ${P.owner}`, `คำนวณราคากลางเมื่อวันที่   ${dp.d}   เดือน   ${dp.m}   พ.ศ.   ${dp.y}`]
+        .forEach((t, k) => { s4(`A${3 + k}`, t); for (let c = 1; c <= 4; c++) edge(S4, 3 + k, c, k ? '__tt' : '___t'); S4.getRow(3 + k).height = 21.75; });
+      s4('D8', 'หน่วย : บาท', { al: 'right' });
+      e4(9, 'D', '_');
+      ['ลำดับที่', 'รายการ', 'ค่าก่อสร้าง', 'หมายเหตุ'].forEach((h, c) => s4(`${col(c + 1)}10`, h, { bold: true, al: 'center' })); e4(10, '_', '_');
+      e4(11, '_', 'D');
+      s4('A12', 1, { bold: true, al: 'center', va: 'top' }); s4('B12', `ค่าก่อสร้าง ${P.name} (ตามแบบ ปร.1ก)`, { wrap: true, va: 'top' }); s4('C12', fx(P1K_TOTAL, this.constructionCost), { fmt: ACC, va: 'top' }); e4(12, 'D', 'h');
+      S4.getRow(12).height = Math.max(21.75, 21.75 * Math.ceil(String(`ค่าก่อสร้าง ${P.name} (ตามแบบ ปร.1ก)`).length / 62));
+      s4('A13', 2, { bold: true, al: 'center', va: 'top' }); s4('B13', 'ค่าใช้จ่ายพิเศษตามข้อกำหนดและค่าใช้จ่ายอื่นที่จำเป็น (ตามแบบ ปร.3)', { wrap: true, va: 'top' }); s4('C13', fx(P3_TOTAL, this.specialTotal), { fmt: ACC, va: 'top' }); e4(13, 'h', 'h'); S4.getRow(13).height = 43.5;
+      for (let rr = 14; rr <= 20; rr++) e4(rr, 'h', 'h');
+      e4(21, 'h', 'D');
+      s4('B22', 'รวมค่าก่อสร้างทั้งโครงการ/งานก่อสร้าง'); s4('C22', fx('SUM(C12:C21)', this.midPrice), { fmt: ACC, bold: true });
+      edge(S4, 22, 1, 'ttD_'); edge(S4, 22, 2, '__D_'); edge(S4, 22, 3, 'ttDt'); edge(S4, 22, 4, 'ttDt');
+      s4('B23', 'ราคากลาง', { bold: true }); s4('C23', fx('C22', this.midPrice), { fmt: ACC, bold: true });
+      edge(S4, 23, 1, 'tt__'); edge(S4, 23, 3, 'tttD'); edge(S4, 23, 4, 'tttD');
+      s4('A24', 'สรุป', { al: 'center' }); edge(S4, 24, 1, 'tt__'); edge(S4, 24, 4, '_t__');
+      s4('B25', fx('IFERROR(B23&"  "&TEXT(C23,"#,##0.00")&" บาท ("&BAHTTEXT(C23)&")",B23&"  "&TEXT(C23,"#,##0.00")&" บาท")', `ราคากลาง  ${this.fNum(this.midPrice)} บาท (${bahtText(this.midPrice)})`));
+      edge(S4, 25, 1, 'tt__'); edge(S4, 25, 4, '_t__');
+      edge(S4, 26, 1, 'tt_D'); edge(S4, 26, 2, '___D'); edge(S4, 26, 3, '___D'); edge(S4, 26, 4, '_t_D');
+      [22, 23, 24, 25, 26].forEach(rr => { S4.getRow(rr).height = 22.5; });
+      signBlock(S4, 28, 1, 4);
+      put(S4, 'D40', `Easy BOQ Pro ${APP_VER}`, { size: 9, al: 'right', color: 'FFBFBFBF' });
 
       /* ------------------- ที่มาราคา ------------------- */
       setup(SR, false, [7, 30, 13, 9, 26, 50]);
