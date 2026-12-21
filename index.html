@@ -167,12 +167,22 @@ input.calc-err{border-color:#dc2626!important;box-shadow:0 0 0 2px rgba(220,38,3
       </div>
     </div>
     <div class="card p-5">
-      <h3 class="font-bold text-lg mb-3 text-slate-800"><i class="fas fa-book text-blue-600 mr-2"></i>ที่มาของราคา (ท้าย ปร.1)</h3>
-      <div v-for="(s,i) in project.priceSources" :key="i" class="flex gap-2 mb-2">
-        <input v-model="project.priceSources[i]" class="table-input">
-        <button @click="project.priceSources.splice(i,1)" class="text-slate-400 hover:text-red-500 px-1"><i class="fas fa-times"></i></button>
+      <h3 class="font-bold text-lg mb-1 text-slate-800"><i class="fas fa-book text-blue-600 mr-2"></i>ที่มาของราคา (ท้าย ปร.1)</h3>
+      <div class="text-[12px] text-slate-500 mb-3">เลขหมวดนี้ใช้ทั้งในช่องหมายเหตุ (เช่น "ที่มาราคา 2,4") และรายการท้าย ปร.1 — แต่ละแหล่งอ้างอิงเลือกหมวดได้ในหน้าราคาอ้างอิง</div>
+      <div v-for="d in srcDefs" :key="d.k" class="flex items-center gap-2 mb-1.5">
+        <span class="w-7 h-7 shrink-0 rounded-full flex items-center justify-center text-xs font-bold" :class="srcUsage[d.k] ? 'bg-blue-600 text-white' : 'bg-slate-100 text-slate-500'">{{ d.no }}</span>
+        <input v-if="!d.custom" v-model="project.srcText[d.k]" class="table-input text-sm" :placeholder="d.short">
+        <input v-else v-model="project.srcCustom[d.no-6].text" class="table-input text-sm" placeholder="ที่มาราคาแบบระบุเอง">
+        <span class="shrink-0 text-[11px] w-14 text-right" :class="srcUsage[d.k] ? 'text-blue-700 font-semibold' : 'text-slate-400'">{{ srcUsage[d.k] ? srcUsage[d.k].length + ' แหล่ง' : 'ไม่ได้ใช้' }}</span>
+        <button v-if="d.custom" @click="removeSrcCustom(d.no-6)" class="text-slate-400 hover:text-red-500 px-1" title="ลบที่มานี้"><i class="fas fa-times"></i></button><span v-else class="w-5"></span>
       </div>
-      <button @click="project.priceSources.push('')" class="w-full py-2 border border-dashed border-blue-400 bg-blue-50 text-blue-600 rounded-lg hover:bg-blue-100 text-sm font-medium">+ เพิ่มที่มาของราคา</button>
+      <button @click="project.srcCustom.push({ id: 'c' + Date.now().toString(36) + Math.random().toString(36).slice(2,6), text: '' })" class="w-full py-2 border border-dashed border-blue-400 bg-blue-50 text-blue-600 rounded-lg hover:bg-blue-100 text-sm font-medium">+ เพิ่มที่มาราคาแบบระบุเอง (เลข {{ 6 + project.srcCustom.length }})</button>
+      <label class="flex items-center gap-2 text-[13px] mt-3"><input type="checkbox" v-model="project.srcShowAll"> แสดงหมวด 1–5 ท้าย ปร.1 ทุกหมวด (ปกติแสดงเฉพาะหมวดที่ใช้)</label>
+      <div class="mt-2 text-[13px]"><div class="font-semibold text-slate-700 mb-1">การอ้างอิงเอกสารแนบ "ที่มาราคา"</div>
+        <label class="flex items-start gap-2 mb-1"><input type="radio" value="R" v-model="project.refLabel" class="mt-1"><span>เลขแหล่งอ้างอิง R1, R2… <span class="text-slate-500">— หมายเหตุ: "ที่มาราคา 1,4 (R3,R5)"</span></span></label>
+        <label class="flex items-start gap-2"><input type="radio" value="boq" v-model="project.refLabel" class="mt-1"><span>ใช้เลขข้อใน BOQ <span class="text-slate-500">— หมายเหตุ: "ที่มาราคา 1,4" · เอกสารแนบระบุ "ข้อ 8.1" (หลายแหล่ง: 8.1-1, 8.1-2)</span></span></label>
+      </div>
+      <div class="mt-2 p-2 rounded-lg bg-slate-50 border text-[12px] text-slate-600"><div class="font-semibold mb-0.5">ตัวอย่างท้าย ปร.1</div><div v-for="(s,i) in srcLegend" :key="i">{{ s }}</div><div v-if="allRefs.length">{{ refDetailLine }}</div></div>
       <div class="mt-6 p-3 rounded-xl bg-blue-50 border border-blue-100 text-[13px] text-blue-900 leading-relaxed">
         <div class="font-bold mb-1"><i class="fas fa-lightbulb mr-1"></i> ขั้นตอนแนะนำ</div>
         1) กรอกข้อมูลโครงการ → 2) ถอดปริมาณในแท็บ BOQ (หรือวัดจาก PDF แล้วส่งค่าเข้า) → 3) แนบราคาอ้างอิงด้วยลิงก์/ภาพหน้าจอ → 4) ค่าใช้จ่ายพิเศษ ปร.3 → 5) ตรวจ Factor F → 6) ส่งออก Excel / พิมพ์
@@ -1095,7 +1105,7 @@ input.calc-err{border-color:#dc2626!important;box-shadow:0 0 0 2px rgba(220,38,3
           </tbody>
         </table>
         <div class="pr1src"><b>ที่มาของราคา</b>
-          <div class="pr1srcl"><div v-for="(s,i) in project.priceSources.filter(Boolean)" :key="i">{{ s }}</div><div v-if="allRefs.length">ภาพหน้าจอ/ลิงก์ราคาอ้างอิง ดูเอกสารแนบ "ที่มาราคา" (R1–R{{ allRefs.length }})</div></div>
+          <div class="pr1srcl"><div v-for="(s,i) in srcLegend" :key="i">{{ s }}</div><div v-if="allRefs.length">{{ refDetailLine }}</div></div>
         </div>
       </div>
       </template>
@@ -1214,7 +1224,7 @@ input.calc-err{border-color:#dc2626!important;box-shadow:0 0 0 2px rgba(220,38,3
         <div class="code">เอกสารแนบ</div>
         <h2>ที่มาราคา (ภาพหน้าจอ ณ วันเวลาที่บันทึก)</h2>
         <div v-for="r in allRefs" :key="r.ref.id" class="mt-3" style="break-inside:avoid">
-          <div><b>R{{ r.no }}</b> — {{ r.itemName }} · ราคา <b>{{ r.ref.price!=null && r.ref.price!=='' ? fNum(r.ref.price) : '-' }}</b> {{ r.ref.unit }} · บันทึกเมื่อ {{ fTime(r.ref.capturedAt) }}</div>
+          <div><b>{{ refTags[r.ref.id] }}</b> — {{ r.itemName }} · ราคา <b>{{ r.ref.price!=null && r.ref.price!=='' ? fNum(r.ref.price) : '-' }}</b> {{ r.ref.unit }} · บันทึกเมื่อ {{ fTime(r.ref.capturedAt) }}</div>
           <div style="font-size:11px;word-break:break-all">{{ r.ref.url || r.ref.note }}</div>
           <div v-if="r.ref.img" style="position:relative;display:inline-block;max-width:100%"><img :src="r.ref.img" class="refimg" style="display:block">
             <div v-if="r.ref.priceBox" :style="Object.assign({position:'absolute',border:'2px solid #ef4444',boxSizing:'content-box',transform:'translate(-2px,-2px)'}, boxStyle(r.ref.priceBox))"></div></div>
@@ -1494,7 +1504,8 @@ input.calc-err{border-color:#dc2626!important;box-shadow:0 0 0 2px rgba(220,38,3
             <button v-if="refModal.url.trim()" @click="screenCapture(null)" class="tool-btn" title="ไม่เปิดเว็บใหม่ — เลือกแท็บที่เปิดหน้าราคาไว้แล้ว (ใช้ลิงก์ในช่องด้านบน)"><i class="fas fa-desktop"></i> จับภาพแท็บที่เปิดไว้</button>
             <label class="tool-btn cursor-pointer"><i class="fas fa-image"></i> แนบรูป<input type="file" accept="image/*" class="hidden" @change="attachImage($event, null)"></label>
             <span class="text-slate-400">· กด Ctrl+V เพื่อวางภาพหน้าจอ</span>
-            <button @click="addManualRef" class="tool-btn"><i class="fas fa-pen"></i> เพิ่มแหล่งอ้างอิงแบบพิมพ์เอง</button>
+            <button @click="addManualRef" class="tool-btn" title="พิมพ์ราคาเอง แล้วเลือกหมวดที่มา เช่น สืบราคา / ราคางานเดิม / ที่มาที่ระบุเอง"><i class="fas fa-pen"></i> เพิ่มแหล่งอ้างอิงแบบพิมพ์เอง</button>
+            <button @click="addManualRef(); refModal.target.refs[refModal.target.refs.length-1].cat='prev'" class="tool-btn" title="อ้างอิงราคาจากงาน/สัญญาเดิม"><i class="fas fa-clock-rotate-left"></i> อ้างอิงราคางานเดิม</button>
             <button @click="refCopy.show ? (refCopy.show=false) : openRefCopy()" class="tool-btn" :class="refCopy.show ? '!bg-indigo-600 !text-white' : ''" title="คัดลอกแหล่งอ้างอิงจากรายการอื่นที่เป็นวัสดุเดียวกัน"><i class="fas fa-clone"></i> คัดลอกจากรายการอื่น</button>
           </div>
           <div v-if="refModal.url.trim() && !capt.live" class="mt-2 rounded-xl border-2 px-3 py-2.5" :class="capt.pending ? (capt.back ? 'border-emerald-400 bg-emerald-50' : 'border-blue-300 bg-blue-50') : 'border-amber-400 bg-amber-50'">
@@ -1593,6 +1604,14 @@ input.calc-err{border-color:#dc2626!important;box-shadow:0 0 0 2px rgba(220,38,3
               <div class="flex items-center gap-1">
                 <input v-model="r.url" class="table-input text-xs" placeholder="URL หรือแหล่งที่มา">
                 <a v-if="/^https?:/i.test(r.url||'')" :href="r.url" target="_blank" rel="noopener" class="text-blue-500 px-1" title="เปิดลิงก์"><i class="fas fa-external-link-alt"></i></a>
+              </div>
+              <div class="flex flex-wrap items-center gap-1.5">
+                <span class="text-xs text-slate-500">หมวดที่มา</span>
+                <select :value="refCat(r)" @change="setRefCat(r, $event.target.value); $event.target.value = refCat(r)" class="table-input w-auto text-xs !py-0.5 font-semibold" :class="r.cat ? 'text-indigo-700 bg-indigo-50' : 'text-slate-700'" title="ที่มาของราคานี้ — เลขหมวดจะแสดงในช่องหมายเหตุ และรายการท้าย ปร.1">
+                  <option v-for="d in srcDefs" :key="d.k" :value="d.k">{{ d.no }}. {{ d.short }}{{ d.k===srcAuto(r) ? ' (อัตโนมัติ)' : '' }}</option>
+                  <option value="__new">+ เพิ่มที่มาแบบระบุเอง…</option>
+                </select>
+                <input v-if="refCat(r)==='prev'" v-model="r.prevJob" class="table-input !w-64 text-xs" placeholder="ชื่องาน/เลขที่สัญญาเดิม เช่น อาคารเรียน ปี 2568">
               </div>
               <div class="flex flex-wrap items-center gap-2">
                 <span class="text-xs text-slate-500">ราคา</span>
@@ -2060,7 +2079,7 @@ const SYS_SECTIONS = (typeof SYS_ROWS === 'undefined' ? [] : SYS_ROWS).map(([f, 
 const STEEL_LIB = Object.fromEntries(SYS_SECTIONS.map(x => [x.name, x]));
 // ชื่อรายการตรงกับตาราง หรือมีชื่อหน้าตัดอยู่ในชื่อ (เลือกชื่อที่ยาวที่สุด)
 const findSteel = name => { const n = String(name || '').trim(); if (STEEL_LIB[n]) return STEEL_LIB[n]; let best = null; SYS_SECTIONS.forEach(x => { if (n.includes(x.name) && (!best || x.name.length > best.name.length)) best = x; }); return best; };
-const APP_VER = 'v2569.12.15-q';
+const APP_VER = 'v2569.12.21-b';
 const CALC = {
   concrete: [{v:'w_l_h',t:'กว้าง×ยาว×สูง'},{v:'area_h',t:'พื้นที่×หนา/สูง'},{v:'direct',t:'ปริมาตรสุทธิ'}],
   formwork: [{v:'link_col',t:'🔗 จากคอนกรีต: เสา/ฐานราก (รอบรูป×สูง)'},{v:'link_beam',t:'🔗 จากคอนกรีต: คาน (ข้าง 2 ด้าน+ท้อง)'},{v:'link_slab',t:'🔗 จากคอนกรีต: ท้องพื้น'},{v:'perim_h',t:'เส้นรอบรูป×สูง'},{v:'w_l',t:'กว้าง×ยาว'},{v:'direct',t:'พื้นที่สุทธิ'}],
@@ -2075,6 +2094,13 @@ const DED_PRESETS = [{ name:'ประตู', w:0.9, h:2.0 }, { name:'ประ
 const DED_CALC = ['w_l', 'perim_h', 'direct'];
 /* การปัดปริมาณรวม: d = จำนวนตำแหน่งทศนิยม (0 = จำนวนเต็ม, -1 = หลักสิบ, -2 = หลักร้อย) */
 const RND_DIGITS = [{ v:2, t:'ทศนิยม 2 ตำแหน่ง', s:'0.01' }, { v:1, t:'ทศนิยม 1 ตำแหน่ง', s:'0.1' }, { v:0, t:'จำนวนเต็ม', s:'1' }, { v:-1, t:'หลักสิบ', s:'10' }, { v:-2, t:'หลักร้อย', s:'100' }];
+/* หมวดที่มาราคา (เลขคงที่ ใช้ทั้งช่องหมายเหตุและท้าย ปร.1) — หมวดที่ผู้ใช้เพิ่มเองเริ่มที่เลข 6 */
+const SRC_CATS = [
+  { k: 'tpso', no: 1, short: 'สนค.', text: 'สำนักดัชนีเศรษฐกิจการค้า กระทรวงพาณิชย์ (สนค.)' },
+  { k: 'cgd', no: 2, short: 'กรมบัญชีกลาง', text: 'บัญชีค่าแรงงานก่อสร้าง กรมบัญชีกลาง' },
+  { k: 'obec', no: 3, short: 'สพฐ.', text: 'บัญชีราคาค่าวัสดุและค่าแรงงาน สพฐ.' },
+  { k: 'mkt', no: 4, short: 'สืบราคา', text: 'สืบราคาจากท้องตลาด' },
+  { k: 'prev', no: 5, short: 'ราคางานเดิม', text: 'อ้างอิงราคางานเดิม' }];
 const SP_PRESETS = [
   { label: 'ค่าเช่ารายเดือน', tip: 'อัตรา บาท/เดือน × จำนวนเดือน × จำนวนคัน', line: { desc: 'ค่าเช่า', unit: 'เดือน', qty: 1, xs: [{ v: 1, u: 'คัน' }] } },
   { label: 'ค่าเช่ารายวัน', tip: 'อัตรา บาท/วัน × จำนวนวัน × จำนวนคัน', line: { desc: 'ค่าเช่า', unit: 'วัน', qty: 1, xs: [{ v: 1, u: 'คัน' }] } },
@@ -2249,7 +2275,8 @@ function blankState() {
   return {
     project: { workGroups:[], groupBy:'cat', grpSub:false, merge:false, qtyRnd:{ mode:'none', d:0, cats:[] }, name:'', group:'อาคาร', location:'', drawingNo:'', owner:'', date: iso, area:null, formTitle:'งานก่อสร้างอาคาร',
       signers:[{role:'ผู้ประมาณราคา',name:'',title:''},{role:'ผู้ตรวจสอบ',name:'',title:''},{role:'ผู้เห็นชอบ',name:'',title:''}],
-      priceSources:['1. สำนักดัชนีเศรษฐกิจการค้า กระทรวงพาณิชย์','2. บัญชีค่าแรงงานก่อสร้าง กรมบัญชีกลาง','3. สืบราคาจากท้องตลาด (ภาพหน้าจอแนบท้าย)'] },
+      priceSources:['1. สำนักดัชนีเศรษฐกิจการค้า กระทรวงพาณิชย์','2. บัญชีค่าแรงงานก่อสร้าง กรมบัญชีกลาง','3. สืบราคาจากท้องตลาด (ภาพหน้าจอแนบท้าย)'],
+      srcText: Object.fromEntries(SRC_CATS.map(c => [c.k, c.text])), srcCustom: [], srcShowAll: false, srcShowR: true, refLabel: 'R', srcMigrated: true },
     concreteSpecs: ['180 ksc (Cube)','210 ksc','240 ksc','280 ksc','320 ksc','Lean'],
     rebarWeights: { ...REBAR_WEIGHTS },
     concreteItems: [], formworkItems: [], rebarItems: [], steelItems: [], otherItems: [], archItems: [], paintItems: [], elecItems: [], sanitItems: [], miscItems: [], assemblyItems: [], specialItems: [], mixes: [],
@@ -2307,7 +2334,7 @@ const app = createApp({
       ],
       toast: { show:false, message:'', type:'success', action:null }, toastTimer: null,
       collapsed: { other:false, concrete:false, formwork:false, rebar:false, steel:false, arch:false, paint:false, elec:false, sanit:false, misc:false, assembly:false }, secPick: { show:false, item:null, fam:'H', q:'', src:'' },
-      search: '', flashId: null, DED_PRESETS, GRP_PRESETS, RND_DIGITS, RND_MODES, SP_PRESETS,
+      search: '', flashId: null, DED_PRESETS, GRP_PRESETS, RND_DIGITS, RND_MODES, SP_PRESETS, SRC_CATS,
       ded: { show:false, item:null, cat:'', copyFrom:'' }, m2: { show:false, item:null, cat:'' }, accM: { show:false, item:null, cat:'' }, org: { sel:[], cat:'', grp:'', q:'', moveTo:'', pct:null, newName:'' },
       busy: { excel:false }, modal: { settings:false },
       mixSel: null, mixFor: null, mixLib: { show:false, q:'', g:'', open:null }, MIX_LIB,
@@ -2401,10 +2428,37 @@ const app = createApp({
       CATS.forEach(c => { if (c.key === 'assembly') return; let h = null; this[c.arr].forEach(i => { if (i.head) h = i; else if (h) o[i.id] = h; }); });
       return o;
     },
+    srcDefs() { const P = this.project, T = P.srcText || {}; return SRC_CATS.map(c => ({ ...c, text: T[c.k] || c.text })).concat((P.srcCustom || []).map((c, i) => ({ k: c.id, no: 6 + i, short: c.text || `ที่มา ${6 + i}`, text: c.text, custom: true }))); },
+    srcUsage() { const o = {}; this.allRefs.forEach(x => { const k = this.refCat(x.ref); (o[k] = o[k] || []).push(x); }); return o; },
+    srcLegend() {
+      const U = this.srcUsage, any = Object.keys(U).length;
+      return this.srcDefs.filter(d => U[d.k] || (this.project.srcShowAll && !d.custom) || (!any && d.no <= 4)).map(d => {
+        let t = `${d.no}. ${d.text || d.short}`;
+        if (d.k === 'prev') { const jobs = [...new Set((U.prev || []).map(x => String(x.ref.prevJob || '').trim()).filter(Boolean))]; if (jobs.length) t += ` (${jobs.join(', ')})`; }
+        if (d.k === 'mkt' && U.mkt && U.mkt.some(x => x.ref.img || /^https?:/i.test(x.ref.url || ''))) t += ' (ภาพหน้าจอ/ลิงก์แนบท้าย)';
+        return t;
+      });
+    },
+    /* เลขข้อใน ปร.1 ของแต่ละรายการ (ใช้แทน R1, R2… ในเอกสารแนบที่มาราคา) */
+    p1NoMap() {
+      const m = {};
+      this.boqGroups.forEach(g => g.lines.forEach(l => {
+        if (l.subHead || l.hdr) return;
+        if (l.sub) { if (!m[l.sub.id] && l.set) m[l.sub.id] = m[l.set.id] || ''; return; }
+        if (l.set && l.head) { m[l.set.id] = `ข้อ ${l.no}`; return; }
+        (l.items || (l.item ? [l.item] : [])).forEach(i => { if (!m[i.id]) m[i.id] = `ข้อ ${l.no}`; });
+      }));
+      CATS.forEach(c => { if (c.key !== 'assembly') this[c.arr].forEach(i => { if (!m[i.id] && !i.head) m[i.id] = `ข้อ ${c.no}.${this.rowSuf[i.id]}`; }); });
+      this.specialItems.forEach((sp, i) => { m[sp.id] = `ปร.3 ข้อ ${i + 1}`; sp.lines.forEach((l, li) => { m[l.id] = `ปร.3 ข้อ ${i + 1}` + (sp.lines.length > 1 ? `.${li + 1}` : ''); }); });
+      (this.mixes || []).forEach((mx, mi) => mx.comps.forEach(c => { m[c.id] = `วัสดุมวลรวม M${mi + 1}`; }));
+      return m;
+    },
+    refTags() { const o = {}, boq = this.project.refLabel === 'boq'; this.allRefs.forEach(x => { o[x.ref.id] = boq ? `${this.p1NoMap[x.holder.id] || '-'}${x.cnt > 1 ? '-' + (x.k + 1) : ''}` : `R${x.no}`; }); return o; },
+    refDetailLine() { const n = this.allRefs.length; if (!n) return ''; return this.project.refLabel === 'boq' ? 'รายละเอียดแหล่งอ้างอิงตามเลขข้อในแบบ ปร.1 ดูเอกสารแนบ "ที่มาราคา"' : `รายละเอียดแหล่งอ้างอิง R1–R${n} ดูเอกสารแนบ "ที่มาราคา"`; },
     refNoMap() { const m = {}; this.allRefs.forEach(r => { m[r.ref.id] = r.no; }); return m; },
     allRefs() {
       const out = []; let n = 0;
-      const add = (holder, name) => (holder.refs || []).forEach(ref => out.push({ no: ++n, ref, itemName: name }));
+      const add = (holder, name) => (holder.refs || []).forEach((ref, k, a) => out.push({ no: ++n, ref, itemName: name, holder, k, cnt: a.length }));
       CATS.forEach(c => {
         if (c.key === 'assembly') this.assemblyItems.forEach(s => { add(s, s.name); s.subItems.forEach(sub => add(sub, `${s.name} - ${sub.name}`)); });
         else this[c.arr].forEach(i => add(i, i.name));
@@ -2701,6 +2755,15 @@ const app = createApp({
       this.project.qtyRnd = { ...b.project.qtyRnd, ...(this.project.qtyRnd || {}) }; if (!Array.isArray(this.project.qtyRnd.cats)) this.project.qtyRnd.cats = [];
       if (!Array.isArray(this.project.signers) || this.project.signers.length < 3) this.project.signers = b.project.signers;
       if (!Array.isArray(this.project.priceSources)) this.project.priceSources = b.project.priceSources;
+      this.project.srcText = { ...b.project.srcText, ...(this.project.srcText || {}) };
+      if (!Array.isArray(this.project.srcCustom)) this.project.srcCustom = [];
+      if (!p.project || !p.project.refLabel) this.project.refLabel = (p.project && p.project.srcShowR === false) ? 'boq' : 'R';
+      if (!(p.project && p.project.srcMigrated)) {   // ไฟล์เก่า: ข้อความที่มาราคาที่ผู้ใช้พิมพ์เอง → หมวดที่มาแบบระบุเอง
+        const old = /สำนักดัชนีเศรษฐกิจ|บัญชีค่าแรงงานก่อสร้าง|สืบราคาจากท้องตลาด/;
+        (p.project && p.project.priceSources || []).map(s => String(s || '').replace(/^\s*\d+[.)]\s*/, '').trim()).filter(s => s && !old.test(s))
+          .forEach(t => this.project.srcCustom.push({ id: 'c' + uid(), text: t }));
+        this.project.srcMigrated = true;
+      }
       this.concreteSpecs = p.concreteSpecs || b.concreteSpecs;
       this.rebarWeights = { ...REBAR_WEIGHTS, ...(p.rebarWeights || {}) };
       let fixedRB9 = false;
@@ -2959,7 +3022,25 @@ const app = createApp({
       const base = sp.vatIncluded ? sum / (1 + v) : sum, vat = base * v;
       return { sum, base: r2(base), vat: r2(vat), total: r2(base + vat) };
     },
-    refRemark(h) { const mx = h.mixId ? this.mixCodeOf(h.mixId) : ''; const nos = (h.refs || []).map(r => this.refNoMap[r.id]).filter(Boolean); if (!nos.length) return mx ? `วัสดุมวลรวม ${mx}` : ''; if (mx) return `วัสดุมวลรวม ${mx}, ที่มา R` + nos.join(',R'); const m = nos.length > 1 && (h.priceMode === 'min' ? ' (ราคาต่ำสุด)' : h.priceMode === 'avg' ? ' (ราคาเฉลี่ย)' : ''); return 'ที่มา R' + nos.join(',R') + (m || ''); },
+    /* ---- หมวดที่มาราคา ---- */
+    srcAuto(r) { return r.method === 'tpso' ? 'tpso' : (r.method === 'library' && r.lib && (r.lib.src === 'cgd' || r.lib.src === 'obec')) ? r.lib.src : 'mkt'; },
+    refCat(r) { const k = r && r.cat; return k && this.srcDefs.some(d => d.k === k) ? k : this.srcAuto(r || {}); },
+    srcNo(k) { const d = this.srcDefs.find(d => d.k === k); return d ? d.no : 4; },
+    setRefCat(r, v) {
+      if (v === '__new') { const t = (window.prompt('ชื่อที่มาราคาแบบระบุเอง เช่น ใบเสนอราคาผู้ผลิต, ราคากลางกรมทางหลวง') || '').trim(); if (!t) return; const c = { id: 'c' + uid(), text: t }; this.project.srcCustom.push(c); r.cat = c.id; return; }
+      r.cat = v === this.srcAuto(r) ? undefined : v; if (r.cat === undefined) delete r.cat;
+    },
+    removeSrcCustom(i) { const c = this.project.srcCustom[i], n = this.allRefs.filter(x => x.ref.cat === c.id).length;
+      if (n && !window.confirm(`มีแหล่งอ้างอิง ${n} แหล่งใช้ที่มานี้ — ลบแล้วจะกลับไปใช้หมวดอัตโนมัติ ลบต่อหรือไม่?`)) return;
+      this.allRefs.forEach(x => { if (x.ref.cat === c.id) delete x.ref.cat; }); this.project.srcCustom.splice(i, 1); },
+    refRemark(h) {
+      const mx = h.mixId ? this.mixCodeOf(h.mixId) : '', refs = (h.refs || []).filter(r => this.refNoMap[r.id]);
+      if (!refs.length) return mx ? `วัสดุมวลรวม ${mx}` : '';
+      const cats = [...new Set(refs.map(r => this.srcNo(this.refCat(r))))].sort((a, b) => a - b), nos = refs.map(r => this.refNoMap[r.id]);
+      const m = nos.length > 1 && (h.priceMode === 'min' ? ' ราคาต่ำสุด' : h.priceMode === 'avg' ? ' ราคาเฉลี่ย' : '');
+      const s = `ที่มาราคา ${cats.join(',')}` + (this.project.refLabel !== 'boq' ? ` (R${nos.join(',R')}${m || ''})` : (m ? ` (${m.trim()})` : ''));
+      return mx ? `วัสดุมวลรวม ${mx}, ${s}` : s;
+    },
     refsHaveImage(h) { return (h.refs || []).some(r => r.img); },
 
     itemLine(cat, i, no) { const k = this.itemCost(cat, i);
@@ -4579,7 +4660,7 @@ const app = createApp({
       HROWS.forEach(([k, label], n) => { const rr = 4 + n, v = HV[k];
         put(S1, `L${rr}`, label, { size: 14, bold: true, border: true });
         put(S1, `M${rr}`, v === '' || v == null ? null : v, { size: 14, border: true, fill: 'FFFFF9C4', al: typeof v === 'number' ? 'left' : undefined }); });
-      const PG = this.pr1Pages, LH = 24, NC = 10, srcList = P.priceSources.filter(Boolean).concat(this.allRefs.length ? [`ภาพหน้าจอ/ลิงก์ราคาอ้างอิง R1–R${this.allRefs.length} ดูแผ่นงาน "ที่มาราคา"`] : []);
+      const PG = this.pr1Pages, LH = 24, NC = 10, srcList = this.srcLegend.concat(this.allRefs.length ? [this.refDetailLine.replace('เอกสารแนบ', 'แผ่นงาน')] : []);
       const ht = (rr, h) => { S1.getRow(rr).height = h; };
       const p1 = (addr, v, o = {}) => put(S1, addr, v, { size: 16, ...o });
       const bodyEdges = (rr, top = 'h', bot = 'h') => { for (let c = 1; c <= NC; c++) edge(S1, rr, c, `${c === 1 ? 'm' : 't'}${c === NC ? 'm' : 't'}${top}${bot}`); };
@@ -4872,18 +4953,19 @@ const app = createApp({
       put(S4, 'D40', `Easy BOQ Pro ${APP_VER}`, { size: 9, al: 'right', color: 'FFBFBFBF' });
 
       /* ------------------- ที่มาราคา ------------------- */
-      setup(SR, false, [7, 30, 13, 9, 26, 50]);
+      setup(SR, false, [this.project.refLabel === 'boq' ? 14 : 7, 30, 13, 9, 26, 50]);
       SR.mergeCells('A1:F1'); put(SR, 'A1', 'ที่มาราคา — ลิงก์และภาพหน้าจอ ณ วันเวลาที่บันทึก', { size: 18, bold: true, al: 'center' });
       SR.mergeCells('A2:F2'); put(SR, 'A2', tx(['โครงการ: ', { k:'name' }]), { al: 'center' });
-      ['อ้างอิง', 'รายการ BOQ', 'ราคา', 'หน่วย', 'วันเวลาที่บันทึก', 'แหล่งที่มา / URL / หมายเหตุ'].forEach((h, c) => put(SR, `${col(c + 1)}4`, h, { bold: true, al: 'center', border: true, fill: 'FFE2E8F0' }));
+      SR.mergeCells('A3:F3'); put(SR, 'A3', 'หมวดที่มาราคา: ' + this.srcDefs.map(d => `${d.no}. ${d.short}`).join('   '), { size: 12, al: 'center', color: 'FF475569' });
+      [this.project.refLabel === 'boq' ? 'ข้อ (ปร.1)' : 'อ้างอิง', 'รายการ BOQ', 'ราคา', 'หน่วย', 'วันเวลาที่บันทึก', 'หมวดที่มา / URL / หมายเหตุ'].forEach((h, c) => put(SR, `${col(c + 1)}4`, h, { bold: true, al: 'center', border: true, fill: 'FFE2E8F0' }));
       r = 5;
       if (!this.allRefs.length) put(SR, 'B5', 'ยังไม่มีราคาอ้างอิง');
       this.allRefs.forEach(x => {
         const ref = x.ref;
-        put(SR, `A${r}`, `R${x.no}`, { bold: true, al: 'center', va: 'top' }); put(SR, `B${r}`, x.itemName, { wrap: true, va: 'top' });
+        put(SR, `A${r}`, this.refTags[ref.id], { bold: true, al: 'center', va: 'top', wrap: true }); put(SR, `B${r}`, x.itemName, { wrap: true, va: 'top' });
         put(SR, `C${r}`, ref.price === null || ref.price === '' ? null : N(ref.price), { fmt: MONEY, va: 'top' }); put(SR, `D${r}`, ref.unit, { al: 'center', va: 'top' });
         put(SR, `E${r}`, this.fTime(ref.capturedAt), { size: 12, va: 'top', wrap: true });
-        const txt = [ref.title, ref.note].filter(Boolean).join(' · ');
+        const sd = this.srcDefs.find(d => d.k === this.refCat(ref)) || {}, txt = [`[${sd.no}. ${sd.short}${this.refCat(ref) === 'prev' && ref.prevJob ? ' — ' + ref.prevJob : ''}]`, ref.title, ref.note].filter(Boolean).join(' · ');
         if (/^https?:/i.test(ref.url || '')) put(SR, `F${r}`, { text: ref.url + (txt ? `\n${txt}` : ''), hyperlink: ref.url }, { wrap: true, va: 'top', size: 12, color: 'FF1D4ED8', u: true });
         else put(SR, `F${r}`, [ref.url, txt].filter(Boolean).join(' · '), { wrap: true, va: 'top', size: 12 });
         boxRow(SR, r, 1, 6); SR.getRow(r).height = 48; r++;
