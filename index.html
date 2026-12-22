@@ -97,6 +97,14 @@ input.calc-err{border-color:#dc2626!important;box-shadow:0 0 0 2px rgba(220,38,3
 /* บอลลูนสนทนาน้องเอนจี้ — ฟอนต์ไม่มีหัว */
 .g-say,.g-bubble,.g-name{font-family:'Noto Sans Thai','Leelawadee UI','Sarabun',sans-serif}
 .app-name{font-family:'Space Grotesk','Segoe UI',Arial,sans-serif;font-weight:700;letter-spacing:-.01em;white-space:nowrap}
+.ver-btn{font-size:11px;font-weight:600;color:#64748b;vertical-align:middle;padding:1px 6px;border-radius:6px;white-space:nowrap;cursor:pointer}
+.ver-btn:hover,.ver-btn:focus-visible{background:#dbeafe;color:#1d4ed8}
+.ver-btn i{font-size:10px;margin-left:2px}
+.vl-row{border:1px solid #e2e8f0;border-radius:12px;padding:8px 12px;margin-bottom:6px}
+.vl-row.cur{border-color:#6ee7b7;background:#f0fdf9}
+.vl-ver{font-size:11.5px;font-weight:700;color:#1d4ed8;background:#eff6ff;border-radius:6px;padding:0 6px;white-space:nowrap}
+.vl-k{flex-shrink:0;width:58px;text-align:center;font-size:11px;font-weight:700;border-radius:6px;margin-top:2px;line-height:18px}
+.vl-k.new{background:#dcfce7;color:#166534}.vl-k.imp{background:#dbeafe;color:#1e40af}.vl-k.fix{background:#ffedd5;color:#9a3412}
 .app-pro{display:inline-block;margin-left:2px;padding:3px 7px;border-radius:7px;background:#2563eb;color:#fff;font-size:.72em;line-height:1.15;letter-spacing:.05em;vertical-align:.12em}
 .g-bubble{position:relative;background:#fff;border:1px solid #e2e8f0;border-radius:14px;padding:12px 14px;box-shadow:0 12px 30px -8px rgba(0,0,0,.25)}
 .g-bubble:after{content:"";position:absolute;right:-8px;bottom:18px;border:8px solid transparent;border-left-color:#fff;border-right:0}
@@ -166,7 +174,7 @@ input.calc-err{border-color:#dc2626!important;box-shadow:0 0 0 2px rgba(220,38,3
       <div class="w-11 h-11 rounded-xl bg-blue-700 text-white flex items-center justify-center text-xl shrink-0"><i class="fas fa-file-invoice-dollar"></i></div>
       <div class="min-w-0">
         <div class="flex items-center gap-2">
-          <h1 class="text-xl font-bold text-slate-800"><span class="app-name">Easy BOQ <span class="app-pro">PRO</span></span> <span class="text-[11px] font-semibold text-slate-400 align-middle" title="รุ่นของโปรแกรม — ไฟล์ Excel ที่ส่งออกจะมีเลขรุ่นนี้ที่มุมล่างของแผ่น ปร.4">{{ APP_VER }}</span></h1>
+          <h1 class="text-xl font-bold text-slate-800"><span class="app-name">Easy BOQ <span class="app-pro">PRO</span></span> <button @click="openVerLog" class="ver-btn" title="ดูประวัติเวอร์ชันและสรุปการแก้ไข (ไฟล์ Excel ที่ส่งออกจะมีเลขรุ่นนี้ที่มุมล่างของแผ่น ปร.4)">{{ APP_VER }} <i class="fas fa-clock-rotate-left"></i></button></h1>
           <span class="text-[11px] px-2 py-0.5 rounded-full" :class="autosaveOk?'bg-emerald-50 text-emerald-700':'bg-amber-50 text-amber-700'">
             <i class="fas" :class="autosaveOk?'fa-cloud':'fa-triangle-exclamation'"></i> {{ autosaveText }}
           </span>
@@ -255,6 +263,31 @@ input.calc-err{border-color:#dc2626!important;box-shadow:0 0 0 2px rgba(220,38,3
             <button v-if="guideCur().tab" @click="guideGoTab(guideCur())" class="btn bg-white border border-blue-300 text-blue-700 hover:bg-blue-50"><i class="fas fa-arrow-up-right-from-square"></i> ไปที่แท็บนี้</button>
             <button v-if="guideIdx()<GUIDE.length-1" @click="guideStep(1)" class="btn bg-blue-600 text-white hover:bg-blue-700">ถัดไป <i class="fas fa-chevron-right"></i></button>
             <button v-else @click="guide.show=false" class="btn bg-emerald-600 text-white hover:bg-emerald-700"><i class="fas fa-check"></i> เริ่มใช้งาน</button>
+          </div>
+        </div>
+      </div>
+    </div>
+  </transition>
+
+  <!-- ===== ประวัติเวอร์ชัน ===== -->
+  <transition name="fade">
+    <div v-if="verLog.show" class="no-print fixed inset-0 z-[270] flex items-center justify-center bg-black/50 p-3" @mousedown.self="verLog.show=false">
+      <div class="bg-white rounded-2xl shadow-2xl w-full max-w-2xl max-h-[88vh] flex flex-col overflow-hidden" role="dialog" aria-label="ประวัติเวอร์ชัน">
+        <div class="px-5 py-3 border-b flex items-center gap-3 shrink-0">
+          <i class="fas fa-clock-rotate-left text-blue-600 text-lg"></i>
+          <div class="flex-1 min-w-0"><div class="font-bold text-lg text-slate-800 leading-tight">ประวัติเวอร์ชัน</div><div class="text-xs text-slate-500">กำลังใช้ <b>{{ APP_VER }}</b></div></div>
+          <button @click="verLog.show=false" class="w-9 h-9 rounded-full hover:bg-slate-100 text-slate-500" title="ปิด (Esc)"><i class="fas fa-xmark text-lg"></i></button>
+        </div>
+        <div class="px-5 py-2 border-b bg-slate-50 flex flex-wrap gap-1.5 shrink-0">
+          <button v-for="o in [['','ทั้งหมด'],['new','เพิ่มใหม่'],['imp','ปรับปรุง'],['fix','แก้ไข']]" :key="o[0]" @click="verLog.k=o[0]" class="rh-tab" :class="{on: verLog.k===o[0]}">{{ o[1] }}</button>
+        </div>
+        <div class="flex-1 min-h-0 overflow-y-auto px-5 py-3">
+          <div v-for="g in verLogDays" :key="g.d" class="mb-4">
+            <div class="text-xs font-bold text-slate-500 mb-1.5">{{ thaiDate(g.d) }}</div>
+            <div v-for="(r,ri) in g.rows" :key="ri" class="vl-row" :class="{cur: r.v===APP_VER}">
+              <div class="flex flex-wrap items-center gap-x-2 gap-y-0.5"><span v-if="r.v" class="vl-ver">{{ r.v }}</span><span class="font-semibold text-slate-800 text-sm">{{ r.t }}</span><span v-if="r.v===APP_VER" class="text-[10px] px-1.5 rounded-full bg-emerald-100 text-emerald-700 font-bold">กำลังใช้</span></div>
+              <div v-for="(x,xi) in r.items" :key="xi" class="flex items-start gap-2 mt-1 text-[13px] leading-relaxed text-slate-600"><span class="vl-k" :class="x.k">{{ { new:'ใหม่', imp:'ปรับปรุง', fix:'แก้ไข' }[x.k] }}</span><span class="min-w-0">{{ x.x }}</span></div>
+            </div>
           </div>
         </div>
       </div>
@@ -2237,6 +2270,387 @@ const REF_HELP = [{"key": "link", "icon": "fa-camera", "img": "ref", "title": "�
 const MEAS_HELP = [{"key": "start", "short": "เปิดไฟล์ · มาตราส่วน", "icon": "fa-file-pdf", "img": "measure", "title": "เปิดไฟล์แบบ และตั้งมาตราส่วน", "say": "ก่อนวัดต้องตั้งมาตราส่วนให้ถูกก่อนนะครับ ไม่อย่างนั้นทุกค่าที่วัดจะผิดหมด!", "blocks": [{"t": "h", "x": "1. เปิดไฟล์แบบ"}, {"t": "steps", "items": ["กด <span class=\"g-btn\">เปิดไฟล์ PDF แบบ</span> หรือลากไฟล์ PDF มาวางบนพื้นที่แบบ", "เปลี่ยนหน้าด้วยปุ่ม ‹ › หรือพิมพ์เลขหน้า · ซูมด้วยปุ่ม +/− หรือ <kbd class=\"g-kbd\">Ctrl</kbd>+ล้อเมาส์ · <span class=\"g-btn\">พอดีจอ</span> ให้แบบเต็มความกว้าง", "เลือกเครื่องมือ <b>เลือก/เลื่อน</b> แล้วลากเพื่อเลื่อนดูแบบ"]}, {"t": "h", "x": "2. ตั้งมาตราส่วน (เลือกวิธีใดวิธีหนึ่ง)"}, {"t": "sub", "x": "ก. เลือกจากรายการ — ใช้กับ PDF ที่ส่งออกจาก CAD ขนาดกระดาษจริง"}, {"t": "steps", "items": ["ดูมาตราส่วนที่เขียนในแบบ เช่น 1:100 แล้วเลือกในช่อง <b>มาตราส่วน</b>", "ติ๊ก <b>ใช้ทุกหน้า</b> ถ้าทุกแผ่นใช้มาตราส่วนเดียวกัน (ถ้าไม่ติ๊ก ตั้งแยกได้ทีละหน้า)"]}, {"t": "sub", "x": "ข. คาลิเบรต — แม่นที่สุด ใช้ได้กับทุกไฟล์ รวมถึงแบบสแกน"}, {"t": "steps", "items": ["เลือกเครื่องมือ <b>คาลิเบรต</b>", "คลิก 2 จุดบนระยะที่รู้ค่าแน่นอน เช่น เส้นบอกระยะ 4.00 ม. หรือระยะระหว่างเสา (ซูมเข้าไปคลิกให้ตรงปลายเส้น)", "พิมพ์ความยาวจริงเป็น<b>เมตร</b> แล้วกด <span class=\"g-btn\">บันทึก</span>"]}, {"t": "warn", "x": "ตรวจทุกครั้ง: หลังตั้งมาตราส่วน ลองวัดระยะที่รู้ค่าอีกเส้นหนึ่ง ถ้าตัวเลขไม่ตรงให้คาลิเบรตใหม่ · PDF ที่พิมพ์ย่อ/ขยาย (Fit to page) มาตราส่วนในแบบจะใช้ไม่ได้ ต้องคาลิเบรต"}]}, {"key": "tools", "short": "เครื่องมือวัด", "icon": "fa-ruler-horizontal", "img": "factor", "title": "เครื่องมือวัด", "say": "มีเครื่องมือ 4 แบบครับ เลือกแล้วคลิกบนแบบได้เลย ค่าที่วัดจะขึ้นใน \"รายการที่วัด\" ด้านขวา", "blocks": [{"t": "list", "items": ["<b>ความยาว</b> คลิกทีละจุดไปตามแนว (กี่จุดก็ได้) แล้ว<b>ดับเบิลคลิก</b> หรือกด <kbd class=\"g-kbd\">Enter</kbd> เพื่อจบ เช่น ความยาวผนัง คาน ท่อ", "<b>พื้นที่</b> คลิกรอบรูปทีละมุม แล้วคลิกจุดแรกหรือกด <kbd class=\"g-kbd\">Enter</kbd> เพื่อปิดรูป เช่น พื้นห้องรูปตัว L", "<b>สี่เหลี่ยม</b> คลิกมุมตรงข้าม 2 จุด เร็วที่สุดสำหรับห้องสี่เหลี่ยม", "<b>นับจำนวน</b> คลิกที่สัญลักษณ์เพื่อนับ (ดูหัวข้อ \"นับจำนวน\")"]}, {"t": "h", "x": "ระหว่างวัด"}, {"t": "list", "items": ["<kbd class=\"g-kbd\">Backspace</kbd> ลบจุดล่าสุด · <kbd class=\"g-kbd\">Esc</kbd> ยกเลิกเส้นที่กำลังวัด · <span class=\"g-btn\">จบการวัด</span> = จบเส้น", "ค่าระหว่างวัดแสดงที่แถบเครื่องมือ \"กำลังวัด: …\" แบบสด"]}, {"t": "h", "x": "จัดการรายการที่วัด (แผงด้านขวา)"}, {"t": "list", "items": ["ตั้งชื่อรายการ เช่น \"ผนังอิฐชั้น 1\" เพื่อให้หาง่ายตอนส่งไป BOQ", "ช่อง <b>×</b> คือตัวคูณ เช่น ผนัง 2 ด้าน ใส่ 2 · ความยาวผนัง × ความสูง 3 ม. ใส่ 3 เพื่อได้พื้นที่", "คลิกเลือกรายการแล้วกด <kbd class=\"g-kbd\">Delete</kbd> เพื่อลบ · ติ๊ก <b>เฉพาะหน้านี้</b> เพื่อดูเฉพาะรายการของหน้าที่เปิด"]}]}, {"key": "snap", "short": "Snap · ล็อกแนว", "icon": "fa-magnet", "img": "run", "title": "Snap และล็อกแนว", "say": "Snap ช่วยให้คลิกโดนปลายเส้นพอดี วัดได้แม่นและเร็วขึ้นมากครับ ใช้ได้ดีกับ PDF ที่ส่งออกจาก CAD", "blocks": [{"t": "list", "items": ["<b>Snap</b> จับจุดให้อัตโนมัติเมื่อเมาส์เข้าใกล้: ปลายเส้น · จุดตัด · กึ่งกลาง · บนเส้น · จุดที่วัดไว้ (เลือกเปิด/ปิดแต่ละแบบได้)", "สัญลักษณ์และชื่อจุด snap จะขึ้นที่เมาส์ ถ้าเห็นแล้วคลิกได้เลย", "<b>ล็อกแนว 0/45/90°</b> บังคับให้ลากตรงแนวนอน แนวตั้ง หรือ 45°"]}, {"t": "keys", "items": [["F3", "เปิด/ปิด Snap"], ["Alt (กดค้าง)", "ปิด Snap ชั่วคราว"], ["F8", "เปิด/ปิด ล็อกแนว"], ["Shift (กดค้าง)", "ล็อกแนวชั่วคราว"], ["Enter / ดับเบิลคลิก", "จบการวัด"], ["Backspace", "ลบจุดล่าสุด"], ["Esc", "ยกเลิก"], ["Delete", "ลบรายการที่เลือก"], ["Ctrl + ล้อเมาส์", "ซูม"]]}, {"t": "tips", "items": ["แบบที่เป็นภาพสแกน (ไม่มีเส้นเวกเตอร์) จะ snap ได้เฉพาะ \"จุดที่วัดไว้\" ให้ซูมเข้าแล้วคลิกเอง"]}]}, {"key": "slope", "short": "ความเอียง", "icon": "fa-mountain", "img": "mix", "title": "ความเอียง (หลังคา บันได ตะเข้)", "say": "แบบแปลนเห็นแต่ระยะราบ ถ้าเป็นจันทัน หลังคา หรือบันได ต้องใส่ความเอียงเพื่อให้ได้ความยาวและพื้นที่จริงครับ", "blocks": [{"t": "h", "x": "ใส่ความเอียงได้ 3 แบบ"}, {"t": "list", "items": ["<b>มุม (องศา)</b> เช่น หลังคาเอียง 30°", "<b>ระยะราบ : ดิ่ง</b> เช่น 1 : 0.5 (ความยาวจริง = √(ราบ² + ดิ่ง²))", "<b>ระยะดิ่งรวม (ม.)</b> เช่น บันไดสูง 3 ม."]}, {"t": "h", "x": "ชนิดของเส้น"}, {"t": "list", "items": ["<b>วัดตามแนวลาด</b> สำหรับจันทัน ขื่อเอียง บันได", "<b>ตะเข้สัน / ตะเข้ราง</b> สำหรับหลังคาลาดเท่ากันที่มาชนเป็นมุมฉาก โปรแกรมคิดความยาวตะเข้ให้", "งาน<b>พื้นที่</b>: พื้นที่ผิวเอียง = พื้นที่ในแปลน ÷ cos θ (ใช้คิดกระเบื้องหลังคา)"]}, {"t": "steps", "items": ["ตั้งค่าในแถบ <b>ความเอียง</b> ก่อนวัด ค่าที่วัดหลังจากนั้นจะคิดความเอียงให้", "หรือวัดในแปลนก่อน แล้วกด <b>+ ความเอียง</b> ที่รายการ เพื่อใส่ทีหลัง (แสดงทั้งค่าจริงและค่าราบ)"]}]}, {"key": "count", "short": "นับจำนวน", "icon": "fa-location-dot", "img": "ok", "title": "นับจำนวน และค้นหาสัญลักษณ์อัตโนมัติ", "say": "นับประตู หน้าต่าง ดวงโคม เต้ารับ ได้ทั้งคลิกเองและให้โปรแกรมหาสัญลักษณ์ที่เหมือนกันทั้งหน้าครับ", "blocks": [{"t": "h", "x": "นับเอง"}, {"t": "steps", "items": ["เลือกเครื่องมือ <b>นับจำนวน</b>", "เลือกกลุ่มใน <b>นับในกลุ่ม</b> หรือกดชื่อสำเร็จ เช่น <b>+ ประตู D1</b> · <b>+ ดวงโคม</b> หรือ <span class=\"g-btn\">+ กลุ่มใหม่</span> (ตั้งชื่อและสีได้)", "คลิกที่สัญลักษณ์แต่ละตัว จะนับทันที · คลิกจุดเดิมซ้ำ = ลบจุด"]}, {"t": "h", "x": "ค้นหาสัญลักษณ์อัตโนมัติ"}, {"t": "steps", "items": ["เลือกกลุ่มที่จะนับก่อน แล้วกด <span class=\"g-btn\">ค้นหาสัญลักษณ์เหมือนกัน</span>", "คลิก 2 มุมครอบ<b>สัญลักษณ์ตัวอย่าง 1 ตัว</b> (ครอบให้พอดี ไม่ติดเส้นอื่นมาก)", "รอโปรแกรมค้นทั้งหน้า จุดที่เจอจะเพิ่มเข้ากลุ่มให้", "<b>ตรวจผลทุกครั้ง</b> คลิกจุดที่ผิดเพื่อลบ และคลิกเพิ่มตัวที่ขาด"]}, {"t": "tips", "items": ["<b>ความเหมือน</b> ยิ่งสูงยิ่งเข้มงวด: ถ้าเจอเกินให้เพิ่ม ถ้าเจอไม่ครบให้ลดแล้วค้นใหม่", "ติ๊ก <b>รวมที่หมุน/กลับด้าน</b> ถ้าสัญลักษณ์ในแบบวางหลายทิศ เช่น ประตูเปิดซ้าย/ขวา"]}]}, {"key": "send", "short": "ส่งไป BOQ", "icon": "fa-share-from-square", "img": "forms", "title": "ส่งค่าไป BOQ", "say": "วัดเสร็จแล้วส่งค่าเข้า BOQ ได้เลยครับ ค่าจะลิงก์กันไว้ แก้การวัดทีหลัง BOQ เปลี่ยนตามเอง", "blocks": [{"t": "h", "x": "ส่งทีละรายการ"}, {"t": "steps", "items": ["ที่รายการในแผงด้านขวา กด <span class=\"g-btn\">ส่งไป BOQ</span>", "เลือก<b>หมวดงาน</b> แล้วเลือก<b>รายการ</b>ที่มีอยู่ หรือ <span class=\"g-btn\">+ สร้างรายการใหม่</span>", "เลือก<b>ใส่ค่าลงช่อง</b> (เช่น ความยาว / พื้นที่ / จำนวน) แล้วกด <span class=\"g-btn\">ส่งค่า</span>"]}, {"t": "h", "x": "ส่งผลรวมหลายรายการ"}, {"t": "steps", "items": ["ติ๊กเลือกหลายรายการในแผงด้านขวา (เช่น ผนังทุกห้อง)", "กด <span class=\"g-btn\">ส่งผลรวมไป BOQ</span> ที่แถบด้านล่างของแผง"]}, {"t": "tips", "items": ["ช่องใน BOQ ที่<b>สีม่วง</b> คือค่าที่ลิงก์มาจากการวัด เปลี่ยนมาตราส่วน ตัวคูณ หรือความเอียง แล้ว BOQ อัปเดตเอง", "ใต้รายการที่วัดจะบอก <b>ใช้ใน:</b> ว่าส่งไปรายการไหนแล้ว", "โปรแกรมจำไฟล์ PDF ล่าสุดไว้ในเครื่องนี้ · ไฟล์ .boq เก็บค่าที่วัดแต่ไม่เก็บตัวไฟล์ PDF เปิดงานบนเครื่องอื่นต้องเปิด PDF ไฟล์เดิมอีกครั้ง"]}]}];
 </script>
 <script>
+/* ประวัติเวอร์ชัน — เพิ่มรายการใหม่ไว้บนสุดทุกครั้งที่เปลี่ยน APP_VER */
+const CHANGELOG = [
+{
+"v": "v2569.12.22-i",
+"d": "2026-12-22",
+"t": "ประวัติเวอร์ชัน",
+"items": [
+{
+"k": "new",
+"x": "คลิกเลขเวอร์ชันข้างชื่อโปรแกรมเพื่อดูประวัติการแก้ไขทั้งหมด"
+}
+]
+},
+{
+"v": "v2569.12.22-h",
+"d": "2026-12-22",
+"t": "โลโก้ชื่อโปรแกรม",
+"items": [
+{
+"k": "imp",
+"x": "ชื่อ Easy BOQ PRO ใช้ฟอนต์ Space Grotesk และคำว่า PRO อยู่ในกล่องมุมมน"
+}
+]
+},
+{
+"v": "v2569.12.22-g",
+"d": "2026-12-22",
+"t": "เปลี่ยนฟอนต์ไม่มีหัว",
+"items": [
+{
+"k": "imp",
+"x": "บอลลูนและหัวข้อของน้องเอนจี้ใช้ Noto Sans Thai"
+}
+]
+},
+{
+"v": "v2569.12.22-f",
+"d": "2026-12-22",
+"t": "ฟอนต์หัวข้อคู่มือ",
+"items": [
+{
+"k": "imp",
+"x": "หัวข้อ \"คู่มือโดยน้องเอนจี้\" และ \"น้องเอนจี้สอนใช้\" เป็นฟอนต์ไม่มีหัว"
+}
+]
+},
+{
+"v": "v2569.12.22-e",
+"d": "2026-12-22",
+"t": "ฟอนต์บอลลูนสนทนา",
+"items": [
+{
+"k": "imp",
+"x": "บอลลูนสนทนาของน้องเอนจี้เป็นฟอนต์ไม่มีหัว"
+}
+]
+},
+{
+"v": "v2569.12.22-d",
+"d": "2026-12-22",
+"t": "น้องเอนจี้",
+"items": [
+{
+"k": "imp",
+"x": "ใส่ชื่อมาสคอต \"น้องเอนจี้\" ในคำทักทาย คู่มือ และแผงวิธีใช้"
+}
+]
+},
+{
+"v": "v2569.12.22-c",
+"d": "2026-12-22",
+"t": "วิธีใช้หน้าวัดจาก PDF",
+"items": [
+{
+"k": "new",
+"x": "ปุ่ม \"วิธีใช้\" ในแท็บวัดจาก PDF 6 หัวข้อ พร้อมตารางคีย์ลัด"
+},
+{
+"k": "new",
+"x": "ข้อความท้ายหน้า \"สำหรับใช้ภายในหน่วยงานเท่านั้น\""
+}
+]
+},
+{
+"v": "v2569.12.22-b",
+"d": "2026-12-22",
+"t": "วิธีใช้หน้าต่างอ้างอิงราคา",
+"items": [
+{
+"k": "new",
+"x": "ปุ่ม \"วิธีใช้\" ในหน้าต่างอ้างอิงราคา อธิบายทีละขั้น รวมวิธีดึงราคา สนค. ผ่านบุ๊กมาร์ก"
+}
+]
+},
+{
+"v": "v2569.12.22-a",
+"d": "2026-12-22",
+"t": "คู่มือการใช้งาน",
+"items": [
+{
+"k": "new",
+"x": "คู่มือในโปรแกรม 11 บท พร้อมมาสคอต และปุ่มผู้ช่วยมุมขวาล่าง"
+}
+]
+},
+{
+"v": "v2569.12.21-b",
+"d": "2026-12-21",
+"t": "การอ้างอิงเอกสารแนบ",
+"items": [
+{
+"k": "new",
+"x": "เลือกใช้เลขข้อใน BOQ แทน R1, R2… ในเอกสารแนบ \"ที่มาราคา\""
+},
+{
+"k": "imp",
+"x": "ช่องหมายเหตุเปลี่ยนคำว่า \"ที่มา\" เป็น \"ที่มาราคา\""
+}
+]
+},
+{
+"v": "v2569.12.21-a",
+"d": "2026-12-21",
+"t": "หมวดที่มาราคา",
+"items": [
+{
+"k": "new",
+"x": "หมวดที่มา 1 สนค. 2 กรมบัญชีกลาง 3 สพฐ. 4 สืบราคา 5 ราคางานเดิม และ 6+ ระบุเอง"
+},
+{
+"k": "fix",
+"x": "เลขที่มาในช่องหมายเหตุตรงกับรายการท้าย ปร.1"
+}
+]
+},
+{
+"v": "v2569.12.15-q",
+"d": "2026-12-15",
+"t": "อุปกรณ์ประกอบ %",
+"items": [
+{
+"k": "new",
+"x": "งานระบบ: ค่าอุปกรณ์คิดเป็น % ของค่าวัสดุ และค่าแรงคิดเป็น % ของค่าอุปกรณ์"
+}
+]
+},
+{
+"v": "v2569.12.15-p",
+"d": "2026-12-15",
+"t": "ปร.3 แบบแจกแจงวิธีคิด",
+"items": [
+{
+"k": "new",
+"x": "แจกแจงวิธีคิดราคาค่าใช้จ่ายพิเศษเป็นรายบรรทัด"
+},
+{
+"k": "new",
+"x": "แนบราคาอ้างอิงรายบรรทัดได้เหมือนหน้า BOQ"
+}
+]
+},
+{
+"v": "v2569.12.15-o",
+"d": "2026-12-15",
+"t": "จัดหมวดเอง",
+"items": [
+{
+"k": "imp",
+"x": "ย้ายหัวข้อย่อยแล้วรายการใต้หัวข้อตามไปด้วย"
+}
+]
+},
+{
+"v": "v2569.12.15-n",
+"d": "2026-12-15",
+"t": "หัวข้อย่อย",
+"items": [
+{
+"k": "new",
+"x": "เพิ่มหัวข้อย่อยในหมวด เช่น 8.1 → 8.1.1"
+}
+]
+},
+{
+"v": "v2569.12.15-m",
+"d": "2026-12-15",
+"t": "รูปแบบ Excel",
+"items": [
+{
+"k": "imp",
+"x": "คอลัมน์ค่าวัสดุและค่าแรงใน ปร.1 เป็นรูปแบบ Accounting และขยายความกว้างคอลัมน์"
+}
+]
+},
+{
+"v": "v2569.12.15-l",
+"d": "2026-12-15",
+"t": "รูปแบบ Excel",
+"items": [
+{
+"k": "imp",
+"x": "คอลัมน์จำนวนจัดกลาง ทศนิยม 2 ตำแหน่ง"
+}
+]
+},
+{
+"v": "v2569.12.15-k",
+"d": "2026-12-15",
+"t": "ราคาต่อ ตร.ม. จากแหล่งอ้างอิง",
+"items": [
+{
+"k": "imp",
+"x": "ประตู/หน้าต่าง: ดึงค่าวัสดุและค่าแรงต่อ ตร.ม. จากราคาอ้างอิงของรายการ"
+}
+]
+},
+{
+"v": "v2569.12.15-j",
+"d": "2026-12-15",
+"t": "ประตู/หน้าต่าง",
+"items": [
+{
+"k": "new",
+"x": "แปลงราคาต่อ ตร.ม. เป็นราคาต่อชุดจากขนาดกว้าง × สูง"
+}
+]
+},
+{
+"v": "v2569.12.15-i",
+"d": "2026-12-15",
+"t": "ปัดปริมาณ",
+"items": [
+{
+"k": "new",
+"x": "ปัดปริมาณรวม เลือกความละเอียดได้"
+},
+{
+"k": "imp",
+"x": "หัวตาราง Excel ทุกแผ่นลิงก์กับแผ่นแรก แก้ที่เดียวเปลี่ยนทั้งชุด"
+}
+]
+},
+{
+"v": "v2569.12.15-h",
+"d": "2026-12-15",
+"t": "ข้อมูลราคา สพฐ.",
+"items": [
+{
+"k": "fix",
+"x": "บัญชี สพฐ. 2570: เติมค่าแรงงานทาสีและรายการที่ตกหล่น"
+}
+]
+},
+{
+"v": "v2569.12.15-g",
+"d": "2026-12-15",
+"t": "หักช่องเปิด",
+"items": [
+{
+"k": "imp",
+"x": "หักช่องเปิดได้หลายช่องในรายการเดียว"
+}
+]
+},
+{
+"v": "v2569.12.15-f",
+"d": "2026-12-15",
+"t": "เริ่มแสดงเลขเวอร์ชัน",
+"items": [
+{
+"k": "new",
+"x": "แสดงเลขเวอร์ชันในโปรแกรมและในไฟล์ Excel ที่ส่งออก"
+}
+]
+},
+{
+"v": "",
+"d": "2026-12-15",
+"t": "ก่อนมีเลขเวอร์ชัน",
+"items": [
+{
+"k": "new",
+"x": "หักช่องเปิด · ค่าแรงเป็น % ของวัสดุ · รวมรายการชนิดเดียวกัน · จัดหมวด ปร.1 เอง"
+},
+{
+"k": "imp",
+"x": "แบบฟอร์ม Excel ปร.1–ปร.4 ปรับกรอบ เส้น และสีตามไฟล์ตัวอย่าง"
+},
+{
+"k": "fix",
+"x": "เส้นกรอบหัวตาราง ปร.1 ไม่ครบ"
+}
+]
+},
+{
+"v": "",
+"d": "2026-12-08",
+"t": "เหล็กแผ่น",
+"items": [
+{
+"k": "new",
+"x": "คำนวณแผ่นเหล็ก (เพลท) ต่อพื้นที่ในหมวดเหล็กรูปพรรณ"
+}
+]
+},
+{
+"v": "",
+"d": "2026-12-07",
+"t": "สืบราคาจากภาพ",
+"items": [
+{
+"k": "new",
+"x": "ลากครอบราคา ชื่อร้าน หรือ URL ในภาพ เพื่ออ่านเฉพาะในกรอบ"
+},
+{
+"k": "imp",
+"x": "แยกขั้นตอนเปิดเว็บร้านค้ากับจับภาพ พร้อมคำแนะนำ 3 ขั้น และต้องใส่หน่วยก่อนใช้ราคา"
+},
+{
+"k": "fix",
+"x": "จับภาพไม่สำเร็จ \"Invalid state\""
+}
+]
+},
+{
+"v": "",
+"d": "2026-12-04",
+"t": "วัสดุมวลรวม ตารางเหล็ก และการวัด",
+"items": [
+{
+"k": "new",
+"x": "แท็บวัสดุมวลรวม พร้อมตารางมาตรฐาน 198 รายการ"
+},
+{
+"k": "new",
+"x": "พิมพ์สูตรในช่องตัวเลข · คัดลอกแหล่งอ้างอิง · ลวดผูกเหล็ก · อ่านราคาจากภาพ (OCR)"
+},
+{
+"k": "new",
+"x": "ตารางเหล็กรูปพรรณ SYS และ TCS รวม 411 หน้าตัด พร้อมพื้นที่ทาสี"
+},
+{
+"k": "new",
+"x": "หมวดงานสถาปัตยกรรม วัสดุทา ไฟฟ้า สุขาภิบาล และอื่น ๆ"
+},
+{
+"k": "new",
+"x": "วัดจาก PDF: ความลาดเอียง นับจำนวนพร้อมค้นหาสัญลักษณ์ และ Snap"
+},
+{
+"k": "fix",
+"x": "ข้อมูลเหล็กฉาก L90x90x12 และ L90x90x13"
+}
+]
+},
+{
+"v": "",
+"d": "2026-12-03",
+"t": "รุ่นแรก",
+"items": [
+{
+"k": "new",
+"x": "ถอดปริมาณ วัดจาก PDF ราคาอ้างอิง และส่งออกแบบฟอร์ม ปร.1–ปร.4"
+},
+{
+"k": "new",
+"x": "ตาราง Factor F 26 มิ.ย. 69 · บัญชีกรมบัญชีกลาง · สพฐ. 70 · ราคารายจังหวัด สนค."
+},
+{
+"k": "new",
+"x": "แปลงหน่วยก่อนใช้ราคาอ้างอิง และใช้ราคาต่ำสุด/เฉลี่ยจากหลายแหล่ง"
+},
+{
+"k": "imp",
+"x": "ปร.1 แบ่งหน้าตามหัวข้องาน A4 แนวนอน"
+}
+]
+}
+];
+</script>
+<script>
 /* =====================================================================
    Easy BOQ Pro — ถอดปริมาณ, วัดจาก PDF, ราคาอ้างอิงพร้อมภาพหน้าจอ,
    ส่งออกแบบฟอร์ม ปร.1 / ปร.1ก / ปร.3พคำนวณ / ปร.3 / ปร.4 / Factor F
@@ -2321,7 +2735,7 @@ const SYS_SECTIONS = (typeof SYS_ROWS === 'undefined' ? [] : SYS_ROWS).map(([f, 
 const STEEL_LIB = Object.fromEntries(SYS_SECTIONS.map(x => [x.name, x]));
 // ชื่อรายการตรงกับตาราง หรือมีชื่อหน้าตัดอยู่ในชื่อ (เลือกชื่อที่ยาวที่สุด)
 const findSteel = name => { const n = String(name || '').trim(); if (STEEL_LIB[n]) return STEEL_LIB[n]; let best = null; SYS_SECTIONS.forEach(x => { if (n.includes(x.name) && (!best || x.name.length > best.name.length)) best = x; }); return best; };
-const APP_VER = 'v2569.12.22-h';
+const APP_VER = 'v2569.12.22-i';
 const CALC = {
   concrete: [{v:'w_l_h',t:'กว้าง×ยาว×สูง'},{v:'area_h',t:'พื้นที่×หนา/สูง'},{v:'direct',t:'ปริมาตรสุทธิ'}],
   formwork: [{v:'link_col',t:'🔗 จากคอนกรีต: เสา/ฐานราก (รอบรูป×สูง)'},{v:'link_beam',t:'🔗 จากคอนกรีต: คาน (ข้าง 2 ด้าน+ท้อง)'},{v:'link_slab',t:'🔗 จากคอนกรีต: ท้องพื้น'},{v:'perim_h',t:'เส้นรอบรูป×สูง'},{v:'w_l',t:'กว้าง×ยาว'},{v:'direct',t:'พื้นที่สุทธิ'}],
@@ -2563,7 +2977,7 @@ const app = createApp({
       ...s,
       settings: { ...DEFAULT_SETTINGS },
       CALC, MTOOLS, MICON, MUNIT, COUNT_PRESETS, SLOPE_MODES, SNAP_OPTS, SNAP_NAME, SCALE_PRESETS, FORM_LIST, cats: CATS, steelLib: markRaw(STEEL_LIB), SYS_FAM,
-      tab: 'boq', APP_VER, MASCOT, GUIDE, guide: { show:false, ch:'start' }, welcome: false, REF_HELP, refHelp: { show:false, k:'link', seen:false }, MEAS_HELP, measHelp: { show:false, k:'start', seen:false },
+      tab: 'boq', APP_VER, MASCOT, GUIDE, verLog: { show:false, k:'' }, guide: { show:false, ch:'start' }, welcome: false, REF_HELP, refHelp: { show:false, k:'link', seen:false }, MEAS_HELP, measHelp: { show:false, k:'start', seen:false },
       tabs: [
         { key:'project', label:'ข้อมูลโครงการ', icon:'fa-building' },
         { key:'boq', label:'ถอดปริมาณ BOQ', icon:'fa-table-list', badge: () => this.itemCount },
@@ -2894,6 +3308,15 @@ const app = createApp({
       return { total: full.length || hits.length, partial: !full.length && hits.length > 0, rows: list.map(([, i]) => this.libRow(L.src, i)) };
     },
     tpsoTypeName() { const t = TPSO_TYPES.find(x => x[0] === String(this.tpso.type)); return t ? t[1] : ''; },
+    verLogDays() {
+      const out = [];
+      CHANGELOG.forEach(r => {
+        const items = this.verLog.k ? r.items.filter(x => x.k === this.verLog.k) : r.items; if (!items.length) return;
+        let g = out[out.length - 1]; if (!g || g.d !== r.d) out.push(g = { d: r.d, rows: [] });
+        g.rows.push({ ...r, items });
+      });
+      return out;
+    },
     tpsoPageUrl() { return `${TPSO_URL}/${this.tpso.type}`; },
     tpsoMonths() {
       const t = TPSO_TYPES.find(x => x[0] === String(this.tpso.type)) || TPSO_TYPES[0]; const out = []; let y = t[2], m = t[3];
@@ -2966,6 +3389,7 @@ const app = createApp({
   methods: {
     N, r2, rd4, bahtText,
     /* ---------- คู่มือ ---------- */
+    openVerLog() { this.verLog.k = ''; this.verLog.show = true; },
     guideSeen() { this.welcome = false; try { localStorage.setItem(LS_KEY + '_guide', '1'); } catch (e) { /* ignore */ } },
     openGuide(ch) {
       if (!ch) { const g = GUIDE.find(x => x.tab && x.tab === this.tab); ch = g ? g.key : 'start'; }
@@ -3608,6 +4032,7 @@ const app = createApp({
     },
     onKey(e) {
       const tgt = e.target, inField = tgt && (tgt.tagName === 'INPUT' || tgt.tagName === 'TEXTAREA' || tgt.tagName === 'SELECT');
+      if (this.verLog.show) { if (e.key === 'Escape') this.verLog.show = false; return; }
       if (this.refHelp.show && this.refModal.show && e.key === 'Escape') { this.refHelp.show = false; return; }
       if (this.measHelp.show && e.key === 'Escape' && !this.m.draft.length && !this.m.find.pick) { this.measHelp.show = false; return; }
       if (this.guide.show) { if (e.key === 'Escape') this.guide.show = false; else if (e.key === 'ArrowRight' && !inField) this.guideStep(1); else if (e.key === 'ArrowLeft' && !inField) this.guideStep(-1); return; }
