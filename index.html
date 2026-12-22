@@ -4,7 +4,7 @@
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
 <title>Easy BOQ Pro</title>
-<link href="https://fonts.googleapis.com/css2?family=Sarabun:wght@300;400;500;600;700&family=Noto+Sans+Thai:wght@400;600;700&family=Noto+Sans:wght@700&display=swap" rel="stylesheet">
+<link href="https://fonts.googleapis.com/css2?family=Sarabun:wght@300;400;500;600;700&family=Noto+Sans+Thai:wght@400;600;700&family=Space+Grotesk:wght@700&display=swap" rel="stylesheet">
 <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css">
 <script src="https://cdn.tailwindcss.com/3.4.16"></script>
 <script src="https://cdn.jsdelivr.net/npm/vue@3.4.38/dist/vue.global.prod.js"></script>
@@ -96,7 +96,8 @@ input.calc-err{border-color:#dc2626!important;box-shadow:0 0 0 2px rgba(220,38,3
 .g-fab img{width:58px;height:58px;object-fit:contain;margin-top:6px}
 /* บอลลูนสนทนาน้องเอนจี้ — ฟอนต์ไม่มีหัว */
 .g-say,.g-bubble,.g-name{font-family:'Noto Sans Thai','Leelawadee UI','Sarabun',sans-serif}
-.app-name{font-family:'Noto Sans','Segoe UI',Arial,sans-serif}
+.app-name{font-family:'Space Grotesk','Segoe UI',Arial,sans-serif;font-weight:700;letter-spacing:-.01em;white-space:nowrap}
+.app-pro{display:inline-block;margin-left:2px;padding:3px 7px;border-radius:7px;background:#2563eb;color:#fff;font-size:.72em;line-height:1.15;letter-spacing:.05em;vertical-align:.12em}
 .g-bubble{position:relative;background:#fff;border:1px solid #e2e8f0;border-radius:14px;padding:12px 14px;box-shadow:0 12px 30px -8px rgba(0,0,0,.25)}
 .g-bubble:after{content:"";position:absolute;right:-8px;bottom:18px;border:8px solid transparent;border-left-color:#fff;border-right:0}
 .g-ch{display:flex;align-items:center;gap:8px;padding:7px 10px;border-radius:10px;font-size:13px;color:#475569;text-align:left}
@@ -165,7 +166,7 @@ input.calc-err{border-color:#dc2626!important;box-shadow:0 0 0 2px rgba(220,38,3
       <div class="w-11 h-11 rounded-xl bg-blue-700 text-white flex items-center justify-center text-xl shrink-0"><i class="fas fa-file-invoice-dollar"></i></div>
       <div class="min-w-0">
         <div class="flex items-center gap-2">
-          <h1 class="text-xl font-bold text-slate-800"><span class="app-name">Easy BOQ <span class="text-blue-600">Pro</span></span> <span class="text-[11px] font-semibold text-slate-400 align-middle" title="รุ่นของโปรแกรม — ไฟล์ Excel ที่ส่งออกจะมีเลขรุ่นนี้ที่มุมล่างของแผ่น ปร.4">{{ APP_VER }}</span></h1>
+          <h1 class="text-xl font-bold text-slate-800"><span class="app-name">Easy BOQ <span class="app-pro">PRO</span></span> <span class="text-[11px] font-semibold text-slate-400 align-middle" title="รุ่นของโปรแกรม — ไฟล์ Excel ที่ส่งออกจะมีเลขรุ่นนี้ที่มุมล่างของแผ่น ปร.4">{{ APP_VER }}</span></h1>
           <span class="text-[11px] px-2 py-0.5 rounded-full" :class="autosaveOk?'bg-emerald-50 text-emerald-700':'bg-amber-50 text-amber-700'">
             <i class="fas" :class="autosaveOk?'fa-cloud':'fa-triangle-exclamation'"></i> {{ autosaveText }}
           </span>
@@ -2320,7 +2321,7 @@ const SYS_SECTIONS = (typeof SYS_ROWS === 'undefined' ? [] : SYS_ROWS).map(([f, 
 const STEEL_LIB = Object.fromEntries(SYS_SECTIONS.map(x => [x.name, x]));
 // ชื่อรายการตรงกับตาราง หรือมีชื่อหน้าตัดอยู่ในชื่อ (เลือกชื่อที่ยาวที่สุด)
 const findSteel = name => { const n = String(name || '').trim(); if (STEEL_LIB[n]) return STEEL_LIB[n]; let best = null; SYS_SECTIONS.forEach(x => { if (n.includes(x.name) && (!best || x.name.length > best.name.length)) best = x; }); return best; };
-const APP_VER = 'v2569.12.22-g';
+const APP_VER = 'v2569.12.22-h';
 const CALC = {
   concrete: [{v:'w_l_h',t:'กว้าง×ยาว×สูง'},{v:'area_h',t:'พื้นที่×หนา/สูง'},{v:'direct',t:'ปริมาตรสุทธิ'}],
   formwork: [{v:'link_col',t:'🔗 จากคอนกรีต: เสา/ฐานราก (รอบรูป×สูง)'},{v:'link_beam',t:'🔗 จากคอนกรีต: คาน (ข้าง 2 ด้าน+ท้อง)'},{v:'link_slab',t:'🔗 จากคอนกรีต: ท้องพื้น'},{v:'perim_h',t:'เส้นรอบรูป×สูง'},{v:'w_l',t:'กว้าง×ยาว'},{v:'direct',t:'พื้นที่สุทธิ'}],
